@@ -6377,7 +6377,123 @@ plotHistogram(4, "192.168.48.191")
 :CUSTOM_ID: chap:conclusion
 :END:
 
-This is my conclusion
+#+begin_src emacs-lisp :exports none
+(let* ((switch 200.0)
+       (computer 1000.0)
+       (teensy 48.0)
+       (channels-per-module 2.0)
+       (ports-per-switch 24.0)
+       (non-audio-ports 2.0)
+       (cost-per-channel (/
+                          (+ computer switch (* teensy (+ (- ports-per-switch non-audio-ports) 1)))
+                          (* (- ports-per-switch non-audio-ports) channels-per-module))))
+  (format "€ %f per channel" cost-per-channel))
+#+end_src
+
+#+RESULTS:
+: € 52.363636 per channel
+
+\lettrine{A}{s this work draws to a close}, in an age when the audio
+developer's toolkit is arguably better equipped than it ever has been,
+spatial audio in general, and sound field synthesis in particular, lie
+at the final frontier in terms of accessibility. From powerful low
+level embedded systems to the high level abstractions of Faust and
+JUCE, the development of digital audio systems has never been so well
+catered-to, and yet the techniques of wave field synthesis and higher
+order ambisonics remain, with very rare exceptions, the preserve of
+institutions and entities with the greatest resources. The system
+whose development is described in this thesis stands as a platform
+upon which to democratise access to research and creativity in the
+spheres of spatial and immersive audio.
+
+Our journey has taken us from certain rudiments of digital audio and
+computer networking, via spatial audio, the practicalities of audio
+software development, precise synchronisation of digital signal
+processors, and a detour in differentiable programming in Faust, to
+the creation and deployment of a fully-fledged synchronous distributed
+audio system that has the potential to meet the needs of those with an
+interest in exploring WFS and HOA on a modest budget. Indeed, setting
+aside the cost of loudspeakers and cables, the system as described,
+based on a single switch, with a Teensy connected to twenty-three of
+its twenty-four ports (the final port connected to the audio server)
+and driven by a € 1 000 computer, represents a cost per output channel
+of just over € 52. It is the author's hope that the demonstration of
+audio installations based on the proposed system will attract interest
+from researchers, artists and smaller institutions willing to take a
+chance on Ananas, its protocols and supporting tools, and that
+fruitful collaborations may emerge as a result.
+
+And so to revisit the research questions from that have motivated the
+work; what answers can be provided at the termination of this body of
+research? In response to *RQ1*, we may say that a distributed audio
+system can be created using ethernet and UDP, off-the-shelf networking
+equipment and low-cost microcontroller development boards. Each MCU
+being responsible for two output channels, the system is scalable by
+small, comparatively inexpensive increments rather than large, costly
+leaps, and multicast transmission of audio and control data ensures
+that scalability is not afflicted by a performance penalty in terms of
+bandwidth and computational throughput. Furthermore, modern audio
+plugin authoring tools such as JUCE and CLAP can be used to create an
+audio and control data server and utilities for orchestrating and
+inspecting our network of devices.
+
+*RQ2* deals with synchronicity, an essential property of the system as
+regards the integrity of our sound field synthesis installations. We
+have seen that Precision Time Protocol is the gold standard in
+network-based device synchronisation and is supported at the hardware
+level by the chosen MCU and affordable, consumer-grade ethernet
+switch. An exploration of the implementation of PTP on the Teensy
+development board, both as a clock authority and as a clock
+subscriber, has been conducted, and its extension to media clock and
+presentation time recovery dealt with in detail; ensuring synchronous
+reproduction of audio across our network of Teensy-based modules
+entailed an in-depth investigation of how the MCU's audio subsystem is
+configured and the application of a two-level proportional-integral
+controller such that audio time should follow PTP time precisely. The
+development of the time authority, performing dual-duty as a USB audio
+device and PTP clock authority, completes the picture, synchronising
+the audio server and the network of signal processing modules,
+elegantly sidestepping the requirement that the audio server be part
+of the PTP network, which would otherwise increase complexity and
+raise costs.
+
+Perhaps the question least thoroughly explored in this thesis is
+*RQ3*. As part of this work, the parallelisable nature of both the wave
+field synthesis algorithm and the ambisonics decoder have been
+established and both WFS and third order HOA demonstrated practically
+via their implementation in the Faust programming language and
+deployment to our network of signal processing modules. A more general
+exploration of novel uses for the Ananas system, possessing as it does
+unique characteristics that set it apart from other audio platforms,
+remains a potential topic for further research.
+
+** Scope for Future Work
+
+In addition to the proposed investigation of novel uses for Ananas
+beyond those explored to-date, a number of extensions to the work
+described here are possible and should ideally be given due
+attention. First of all, at the time of writing only third order
+ambisonics has been demonstrated --- a significant oversight. The HOA
+control system should be generalised to other ambisonic orders and the
+Faust-based distributed decoder made similarly flexible in this
+regard. At sixteen frames per audio packet it should be possible to
+transmit the thirty-six channels of ACN-encoded audio called for by
+fifth order HOA. For higher orders, however, it would be necessary to
+experiment with dropping to eight frames per packet, a perilous
+endeavour given that this would entail a packet representing just
+\qty{166}{\micro\second} of audio; this would put pressure on both the
+presentation time recovery strategy as it stands, and on the Teensy's
+limited memory, as to maintain a packet buffer size commensurate with
+that employed at sixteen frames would double the amount of memory
+required.
+
+HOA encoder/panner
+
+WFS soundfield dimensions; memory. virtual/focused source crossfade.
+
+Virtual acoustics
+
+DDSP reverse mode
 
 #+latex: \appendix
 
