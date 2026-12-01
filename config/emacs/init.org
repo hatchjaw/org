@@ -696,6 +696,7 @@ This might be nicer with ~(add-to-list 'org-babel-load-languages
      (faust . t)
      (js . t)
      (css . t)
+     (rust . t)
      ;; (typst-ts . t) doesn't exist!
      ))
 #+end_src
@@ -834,6 +835,26 @@ bad parser rule regarding identifiers that contain numbers.
 
 #+begin_src emacs-lisp
 (use-package typst-ts-mode
+  :ensure t)
+#+end_src
+
+** Rust
+
+#+begin_src emacs-lisp
+(use-package rust-mode
+  :ensure t)
+#+end_src
+
+*** Org Babel support
+
+Requires =rust-script=:
+
+#+begin_src shell :results output :tangle no
+cargo install rust-script
+#+end_src
+
+#+begin_src emacs-lisp
+(use-package ob-rust
   :ensure t)
 #+end_src
 

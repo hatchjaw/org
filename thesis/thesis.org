@@ -4268,6 +4268,9 @@ thesis, differentiable DSP in Faust could be used to find ideal
 parameters for distributed spatial audio algorithms.
 
 ** Conclusion
+:PROPERTIES:
+:CUSTOM_ID: sec:ddsp-conclusion
+:END:
 
 In this chapter a general scheme for differentiating Faust programs
 has been described, moving an important step toward providing the
@@ -6423,8 +6426,10 @@ from researchers, artists and smaller institutions willing to take a
 chance on Ananas, its protocols and supporting tools, and that
 fruitful collaborations may emerge as a result.
 
-And so to revisit the research questions from that have motivated the
-work; what answers can be provided at the termination of this body of
+** Response to the Research Questions
+
+And so to revisit the research questions that have motivated the work;
+what answers can be provided at the termination of this body of
 research? In response to *RQ1*, we may say that a distributed audio
 system can be created using ethernet and UDP, off-the-shelf networking
 equipment and low-cost microcontroller development boards. Each MCU
@@ -6481,19 +6486,91 @@ transmit the thirty-six channels of ACN-encoded audio called for by
 fifth order HOA. For higher orders, however, it would be necessary to
 experiment with dropping to eight frames per packet, a perilous
 endeavour given that this would entail a packet representing just
-\qty{166}{\micro\second} of audio; this would put pressure on both the
-presentation time recovery strategy as it stands, and on the Teensy's
-limited memory, as to maintain a packet buffer size commensurate with
-that employed at sixteen frames would double the amount of memory
-required.
+\qty{166}{\micro\second} of audio; this would put pressure on both the fine
+temporal margins of the presentation time recovery strategy as it
+stands, and on the Teensy's limited memory, as to maintain a packet
+buffer capacity commensurate with that employed at sixteen frames
+would double the amount of memory required.
 
-HOA encoder/panner
+The notion of generalising the HOA controller and distributed decoder
+poses its own set of questions. Faust cannot compute parts of its
+signal graph conditionally, so, in order to support higher orders, the
+decoder would need to expose a number of coefficient parameters
+sufficient to support the highest targeted order, zeroing out higher
+order coefficients for lower order applications, but still including
+them in the computed dot product. Given that at third order the
+computation takes around 4% CPU time, the resulting inefficiency at
+low orders may be tolerable. Alternatively, different ambisonic orders
+could be represented by their own dedicated Faust algorithms and
+associated PlatformIO environments; this approach, however, strikes
+the author as unwieldy and inelegant. Similarly, the HOA control
+system would need to provide parameters accommodating a number of
+loudspeaker Cartesian coordinates up to some arbitrary maximum; this
+on its own represents a simple modification to the plugin as it
+stands, but creating a user interface supporting a variety of
+predetermined speaker layouts for different ambisonic orders, or
+indeed permitting the user to create custom layouts, would entail no
+inconsiderable programming effort. Finally, as regards HOA, currently
+the plugin requires that it receive transmission-ready ACN-encoded
+audio; the possibility of encoding arbitrary sound sources to ACN
+format via an ambisonics spatialisation interface would be a welcome
+addition.
 
-WFS soundfield dimensions; memory. virtual/focused source crossfade.
+For WFS the situation is somewhat similar --- various extensions and
+generalisations are possible and should ideally be implemented and
+demonstrated. These include the addition of support in the Faust
+algorithm and control interface for plane wave sources, plus an
+extension from linear secondary source arrays to, e.g., circular and
+square arrays that surround the listening area; this would entail
+devising a way to supplement the distributed algorithm with the
+facility to calculate the surface norm for a given primary source
+relative to each secondary source, as described by Spors et
+al.\nbsp[cite:@sporsTheory2008], in order to determine which loudspeakers
+should be active. Further, at the time of writing, no strategy is in
+place to smooth the transition between virtual and focused sources ---
+on crossing the \(y\)-axis, sound sources make a sudden change from
+one to the other, which can give rise to signal discontinuities;
+ideally interpolation should be added between the two source type
+subalgorithms in a thin region around \(y = 0\).  One significant
+limitation of the WFS implementation described here relates to the
+Teensy's comparatively small amount of memory: this places a
+relatively stringent limit on the dimensions of the sound field that
+can be managed by the distributed algorithm, something on the order of
+\qty{4}{\meter} in width. Extending each module's memory by soldering
+on surface-mount PSRAM chips, and moving the Faust algorithm's delay
+lines to that part of memory, is an option, but one that entails a
+precise hardware modification that would perhaps have an impact on the
+system's accessibility. This would also require that the =faust2ananas=
+script and architecture files be modified to enforce the relocation of
+the delay lines.
 
-Virtual acoustics
+An augmentation of the memory available on each Teensy could, however,
+also open the door for the Ananas system's application to virtual
+acoustics. This would involve extending the control plugins, protocol
+suite and client firmware to enable the transmission and reception of
+impulse response data. With sufficient memory to store the received
+data, it would be left to each client to perform a partitioned
+convolution of its output with the stored impulse response, which
+could be facilitated by the availability on the i.MXRT1062 MCU of the
+CMSIS-DSP software library[fn:38] and its datatypes and functions for
+efficiently performing fast Fourier transforms.
 
-DDSP reverse mode
+As stated in cref:sec:ddsp-conclusion (page
+\pageref{sec:ddsp-conclusion}), a number of possibilities remain for
+further work on differentiable programming in the Faust language. In
+addition to the aims stated there, reverse-mode automatic
+differentiation, which has been achieved in hard-coded form in Faust,
+should be investigated further and a means to generalise it via the
+language's pattern-matching feature developed.
+
+An area in which this thesis may be said to be lacking is in terms of
+evaluation. Although anecdotally aurally effective, and backed up by
+confirmation of extremely close synchronicity of client modules, the
+applications of the Ananas system to WFS and HOA should be subjected
+to acoustic verification. Moreover, with a view to supporting the
+stated claims to accessibility, a participant-focused evaluation
+should be conducted, investigating the ease or otherwise with which
+the system can be installed and operated.
 
 #+latex: \appendix
 
@@ -6654,6 +6731,7 @@ linalg = environment {
 #+include: "backmatter.tex" src latex
 
 * Footnotes
+[fn:38] [[https://arm-software.github.io/CMSIS_5/DSP/html/index.html]] 
 
 [fn:37] [[https://github.com/ssilverman/QNEthernet]] 
 

@@ -11658,3 +11658,227 @@ something you worked on during the first year of your PhD)."
 ...apart from chapter 4, which is already a healthy page long.
 
 Entered on [2026-10-22 jeu. 11:12]
+** 2026-12 décembre
+*** 2026-12-01 mardi
+**** Cours de Rust                                           :PROGRAMMING:
+When copying a variable that has a type without copy semantics, e.g. a
+string, the link from the first variable, below ~s1~ on the stack, and
+the string ~"hello"~ on the heap, is broken; only ~s2~ remains valid.
+
+#+begin_src rust
+let s1 = String::from("hello"); 
+let s2 = s1;
+println!("{}", s2);
+#+end_src
+
+#+RESULTS:
+: hello
+
+***** Smart pointers
+These include ~Box<>~ and ~Rc<>~
+
+#+begin_src rust
+#[derive(Debug)]
+#[allow(dead_code)]
+enum List {
+    Nil,
+    Cons(i32, Box<List>)
+}
+
+use crate::List::{Cons,Nil};
+
+fn main() {
+    let l1 = Cons(1, Box::new(Nil));
+    println!("{:?}", l1);
+}
+#+end_src
+
+#+RESULTS:
+: Cons(1, Nil)
+
+Without ~Box~ the compiler complains that ~List~ is of infinite size.
+
+***** Lifetimes
+Part of Rust's strategy for guaranteeing memory safety without using a
+garbage collector. Indicated with ~'a~, ~'b~, etc.
+
+#+begin_src rust :noeval
+fn demo<'a>(x: &'a i32) { /* ... */ }
+#+end_src
+
+Lifetimes correspond to regions of code. Importantly, they are not
+stored at runtime. They exist only for the compiler’s static analysis.
+
+A struct containing references must almost always define lifetimes.
+
+#+begin_src rust :noeval
+struct Holder<'a> {
+    value: &'a str,
+}
+#+end_src
+
+A ~Holder~ instance can't outlive the value it references.
+
+In method implementations, lifetimes apply to ~self~:
+
+#+begin_src rust :noeval
+impl<'a> Holder<'a> {
+    fn get(&self) -> &str {
+        self.value
+    }
+}
+#+end_src
+
+***** Tuples
+
+#+begin_src rust
+let mut tup = (31, 16, 47.27, "hello!");
+// Access by index:
+tup.0 = 22;
+tup.3 = "world!";
+// Destructuring:
+let (t0, t1, t2, t3) = tup;
+println!("y = ({t0}, {t2})");
+#+end_src
+
+#+RESULTS:
+: y = (22, 47.27)
+
+Tuples are stored on the stack unless ~Box~ is used.
+
+Tuples can be conveniently used in a function in order to return
+multiple values, which can then be assigned to distinct variables in a
+same expression:
+
+#+begin_src rust
+// A function returning a pair of signed integers:
+fn return_tuple(x: i32) -> (i32, i32) {
+    return (x+1, x+2);
+}
+
+// Passing a tuple as an argument to a function:
+fn print_tuple(x: &(i32, i32)) {
+    println!("x = ({:?}, {:?})", x.0, x.1);
+}
+
+fn main() {
+    // Calling a function, and storing its result:
+    let y: (i32, i32) = return_tuple(8);
+    println!("y = {:?}", y);
+    println!("y = ({:?}, {:?})", y.0, y.1);
+
+    print_tuple(&y);
+}
+#+end_src
+
+#+RESULTS:
+: y = (9, 10)
+: y = (9, 10)
+: x = (9, 10)
+
+***** Arrays
+
+Like tuples, arrays are stored on the stack unless ~Box~ is used.
+
+#+begin_src rust :noeval
+// Create and zero-initialise an array:
+let mut a: [usize; 10] = [0; 10];
+// same as:
+let mut a: [0 as usize; 10];
+// same as
+let mut a: [0usize; 10];
+#+end_src
+
+Multidimensional arrays:
+
+#+begin_src rust :noeval
+// 2-dimensional array, 2 arrays of `i32` with a length of 10 each:
+let mut multi_array = [[0 as i32; 10]; 2];
+multi_array[0][0] = 1
+#+end_src
+
+Useful in combination with *loops*, *ranges*, and *iterators*.
+
+***** Ranges
+
+#+begin_src rust
+let a = 0..10;  // excludes the end value
+let b = 0..=10; // inclusive
+#+end_src
+
+***** Iterators
+
+#+begin_src rust
+let a = [10, 20, 30];
+let mut it = a.iter();
+assert_eq!(it.next(), Some(&10));
+assert_eq!(it.next(), Some(&20));
+assert_eq!(it.next(), Some(&30));
+assert_eq!(it.next(), None);
+#+end_src
+
+#+RESULTS:
+
+~iter()~, ~iter_mut()~, and ~into_iter()~...
+
+| ~for~ loop        | Equivalent to          | Type of ~x~ |
+|-----------------+------------------------+-----------|
+| ~for x in &c~     | ~for x in c.iter()~      | ~&T~        |
+| ~for x in &mut c~ | ~for x in c.iter_mut()~  | ~&mut T~    |
+| ~for x in c~      | ~for x in c.into_iter()~ | ~T~         |
+
+#+begin_src rust
+// A range is already an iterator:
+for n in 0..10 {
+    print!("{n} "); // -> 0 1 2 3 4 5 6 7 8 9
+}
+println!();
+
+let mut a = [0; 10];
+
+// By value (the array is copied, since 'i32' is 'Copy'):
+for x in a {
+    println!("{x}");
+}
+// By index, using a range:
+for n in 0..a.len() {
+    println!("{}", a[n]);
+}
+// By mutable reference, changing the values of the array:
+for x in &mut a {
+    *x += 1;
+}
+// Equivalent to (using a 'closure', see below):
+a.iter_mut().for_each(|x| *x += 1);
+
+// Iterate with both index and element:
+for (i, x) in a.iter_mut().enumerate() {
+    *x += i;
+}
+#+end_src
+
+#+RESULTS:
+#+begin_example
+0 1 2 3 4 5 6 7 8 9 
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+0
+#+end_example
+Entered on [2026-12-01 mar. 13:54]
