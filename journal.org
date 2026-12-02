@@ -11884,18 +11884,39 @@ for (i, x) in a.iter_mut().enumerate() {
 Entered on [2026-12-01 mar. 13:54]
 
 **** More thesis todos                                           :WRITING:
-***** TODO §5.5 mention Teensy
-***** TODO Say that it works, somewhere in chapter 5
-***** TODO §5.5.2 clarify \(z\)=0
+***** DONE §5.5 mention Teensy
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-02 mer. 15:36]
+:END:
+***** DONE Say that it works, somewhere in chapter 5
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-02 mer. 16:19]
+:END:
+***** DONE §5.5.2 clarify \(z\)=0
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-02 mer. 15:36]
+:END:
 Corresponds with an equator at seated listeners' head height.
-***** TODO There's no §5.6.2 so...
+***** DONE There's no §5.6.2 so...
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-02 mer. 16:36]
+:END:
 ...delete §5.6.1 and do §5.6.1 HW setup, §5.6.2 SW setup, §5.6.3 Data
 analysis
 ***** TODO Diagram of hardware setup for synchro measurements
-***** TODO More explanation of fig 5.15
+***** DONE More explanation of fig 5.15
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-02 mer. 17:11]
+:END:
 Not easy to understand why offsets are negative, etc. See Tanguy's email.
-***** TODO Increase legend size for fig 5.15
-***** TODO Second paragraph should be at the end of §5.6
+***** DONE Increase legend size for fig 5.15
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-02 mer. 16:36]
+:END:
+***** DONE Second paragraph of conclusion should be at the end of §5.6
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-02 mer. 18:07]
+:END:
 ***** TODO Add Michigan State's Eichler Hall to spatial SotA
 
 Entered on [2026-12-01 mar. 18:26]

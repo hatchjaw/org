@@ -216,6 +216,12 @@ A size between ~\footnotesize~ and ~\scriptsize~ for the folio page.
 \RequirePackage[noabbrev]{cleveref}
 #+end_src
 
+*** Breakable URLs
+
+#+begin_src latex
+\RequirePackage{xurl}
+#+end_src
+
 *** Figures
 
 #+begin_src latex
@@ -2887,14 +2893,15 @@ protected:
 
 Since the implementation described later in this work deals heavily
 with networking functionality, also proposed is the ~NetworkProcessor~
-interface (cref:lst:network-processor) and accompanying
+interface (cref:lst:network-processor) and the accompanying
 ~EthernetManager~ class. Similarly to ~ComponentManager~, ~EthernetManager~
-is a ~ProgramComponent~ descendant that accepts a vector of
+is a descendant of ~ProgramComponent~ and accepts a vector of
 ~NetworkProcessor~ references as a parameter. Its ~beginImpl()~ method
 uses the /QNEthernet/ library[fn:37] to initialise ethernet
 functionality and declares QNEthernet's ~onLinkState~ callback function
 as an opportunity to call the ~connect()~ method of all ~NetworkProcessor~
-instances that it has received references to; see cref:lst:ethernet-manager.
+instances that it has received references to; see
+cref:lst:ethernet-manager.
 
 #+name: lst:ethernet-manager
 #+caption: Excerpt from the definition of the ~EthernetManager~ class.
@@ -2928,7 +2935,7 @@ void EthernetManager::beginImpl()
 }
 #+end_src
 Now imagining the Teensy program in cref:lst:teensy-components-program
-extended with network processors ~NetworkProcessor1~ and
+extended with two network processors, ~NetworkProcessor1~ and
 ~NetworkProcessor2~, its ~ComponentManager~ can be set up as per
 cref:lst:teensy-network-program and network connections will be
 configured when the top-level ~setup()~ function is called.
@@ -6128,15 +6135,24 @@ connected to the switch, again by CAT5E cable.
 See cref:fig:ananas-wfs for an example WFS deployment at INSA Lyon in
 Villeurbanne, France. Loudspeakers were Focal Alpha 50 Evo, giving a
 driver spacing of \qty{22.8}{\centi\meter} and a total array width of
-\qty{3.42}{\meter}. Clients were powered by a fifteen-port Orico USB
-hub. Each had an ethernet connection to the switch over CAT5E cable,
-and was connected to two adjacent loudspeakers via a stereo minijack
-to dual quarter-inch mono jack cable.
+\qty{3.42}{\meter}. Teensy modules were powered by a fifteen-port
+Orico USB hub. Each had an ethernet connection to the switch over
+CAT5E cable, and was connected to two adjacent loudspeakers via a
+stereo \qty{3.5}{\milli\meter} jack to dual quarter-inch mono jack
+cable.
 
 The computer ran the Reaper DAW, with a session containing a
 sixteen-channel track --- the network bus --- with the /AnanasWFS/
 plugin assigned; other mono tracks were set up to send to the network
-bus, becoming the virtual/focused sources for the WFS system.
+bus, becoming the virtual and focused sources for the WFS system.
+
+Anecdotally, the system worked, effectively producing the holophonic
+effect for both virtual and focused sound sources. The positioning of
+virtual sound sources was possible up to \qty{10}{\meter} /behind/ the
+array, relying on the WFS prefilter to simulate absorption to the
+simulated medium of propagation, and focused sources up to
+\qty{3}{\meter} /in front/ of the array, while respecting the
+\qty{1024}{\kilo\byte} memory limit imposed by the Teensy platform.
 
 *** Higher Order Ambisonics
 
@@ -6148,20 +6164,24 @@ An Ananas-based third order ambisonics system was tested at Université
 Jean Monnet, Saint-Étienne, France. The circular array of sixteen
 loudspeakers, of approximately \qty{6}{\meter} diameter, consisted of
 an evenly-spaced ring of eight Focal Alpha 50 Evo speakers at \(z
-=\;\)\qty{0}{\meter}, and another ring of eight Focal Alpha 80
-speakers at \(z =\;\)\qty{1.3}{\meter}, offset from the lower ring by
-22.5° (see cref:fig:ananas-hoa).
+=\;\)\qty{0}{\meter}, corresponding with approximate head height for a
+seated listener, and another ring of eight Focal Alpha 80 speakers at
+\(z =\;\)\qty{1.3}{\meter}, offset from the lower ring by 22.5° (see
+cref:fig:ananas-hoa).
 
-Clients were connected to two loudspeakers each via stereo minijack to
-dual RCA audio cable; four clients for the lower loudspeaker ring,
-another four for the higher ring. Each client was powered by a Pebble
-PZ10 \qty{10000}{\milli\ampere\hour} lithium-ion power bank and
-connected to the switch by CAT5E ethernet cable.
+Teensy modules were connected to two loudspeakers each via stereo
+\qty{3.5}{\milli\meter} jack to dual RCA audio cable; four modules for
+the lower loudspeaker ring, another four for the higher ring. Each
+module was powered by a Pebble PZ10 \qty{10000}{\milli\ampere\hour}
+lithium-ion power bank and connected to the switch by CAT5E ethernet
+cable.
 
 Similar to the WFS installation, the computer ran Reaper and a session
 containing a sixteen-channel network bus with the /AnanasHOA/ plugin
 assigned. Sixteen ACN-encoded audio channels were set up as sends to
-the network bus.
+the network bus. Once again, anecdotally, the HOA implementation
+worked, effectively decoding and reproducing the pre-encoded
+ACN-format recording.
 
 ** Synchronisation Results
 :PROPERTIES:
@@ -6170,16 +6190,15 @@ the network bus.
 
 To assess the effectiveness of the media clock and presentation time
 recovery algorithms of the Ananas client implementation in ensuring
-inter-client synchronicity, an experiment was conducted.
-
-*** Experimental Procedure
+inter-client synchronicity, an experiment was conducted; the procedure
+of the experiment is described in the following sections.
 
 #+name: fig:ananas-test
 #+caption: Experimental setup for the inter-client synchronisation test.
 #+attr_latex: :width .75\linewidth
 [[./images/ananas-test.jpeg]]
 
-**** Hardware Setup
+*** Hardware Setup
 
 A general purpose laptop computer, running the Reaper DAW and an
 instance of the /AnanasServer/ plugin, was connected to a Dell USB-C
@@ -6187,13 +6206,14 @@ multiport adapter. The USB-C adapter was in turn connected to a
 MikroTik CRS326-24G-2S+IN ethernet switch, via CAT5E ethernet cable,
 and to a fifteen-port Orico USB hub over USB-A to USB-B cable. The USB
 hub was connected to a Digilent Analog Discovery 2 logic analyser,
-four Ananas client modules, and one time authority, all over USB
-cable. The Ananas client and time authority modules were connected to
-the switch over CAT5E ethernet cable. The four Ananas client modules,
-running the =clock-subscriber= firmware, were connected to the logic
-analyser via its four sets of I2S probes.
+four Ananas client Teensy modules, and one Teensy time authority, all
+over USB cable. The Ananas client and time authority modules were
+connected to the switch over CAT5E ethernet cable. The four Ananas
+client modules, running the =clock-subscriber= firmware, were connected
+to the logic analyser via its four sets of I2S probes. See
+cref:fig:ananas-test for an image of the experimental setup.
 
-**** Software Setup
+*** Software Setup
 
 Reaper was set up with a track producing a pulse-per-second signal,
 i.e., a single maximal-amplitude 16-bit sample once per second. That
@@ -6231,7 +6251,7 @@ var times = [
 FileAppendLine("~/tmp/logic/ananas_x.csv", [times.join(",")]);
 #+end_src
 
-**** Data Analysis
+*** Data Analysis
 
 #+begin_src julia :results file graphics :file synchro.png :output-dir ./images/gen :exports results
 using CSV, DataFrames, Plots, LaTeXStrings, Statistics
@@ -6267,12 +6287,14 @@ plot(
     label=permutedims(names(data)),
     # Styling
     fontfamily="EBGaramond-VariableFont_wght",
-    margin=10Plots.mm,
+    margin=11Plots.mm,
     gridlinewidth=2,
     linewidth=1.5,
-    guidefontsize=18,
-    tickfontsize=12,
-    legendfontsize=11,
+    guidefontsize=20,
+    tickfontsize=14,
+    legendfontsize=13,
+    legend=:bottomright,
+    legend_column=2,
     xlims=(-numData * .005, numData * 1.005),
     # Y formatter
     yformatter=y -> string(Int(round(y / 10.0^-9)))
@@ -6290,7 +6312,7 @@ hline!([meanAsync],
 savefig("./images/gen/synchro.png")
 #+end_src
 #+name: fig:synchro
-#+caption: Synchronisation measurements for a group of four Teensy modules reproducing a pulse-per-second audio signal. Group asynchronicity represents the instantaneous range of offsets for all four modules.
+#+caption: Audio reproduction offset measurements for a group of four Teensy modules reproducing a pulse-per-second audio signal. Group asynchronicity represents the instantaneous range of offsets for all four modules, taken as its absolute value.
 #+RESULTS:
 [[file:./images/gen/synchro.png]]
 
@@ -6328,16 +6350,27 @@ function plotHistogram(index, ip)
 end
 #+end_src
 
-One hour of synchronisation measurements were taken for the four
-clients, each reproducing the pulse-per-second signal received from
-the /AnanasServer/ plugin. As can be seen in cref:fig:synchro, clients
-remain synchronised to within just over \qty{200}{\nano\second},
-falling well within the AES guideline for time-sensitive audio of 5%
-of the reference frame (around \qty{1}{\micro\second} at
-\qty{48}{\kilo\hertz}), and to around \qty{80}{\nano\second} on
-average. Histograms of synchronicity results (see cref:fig:histos)
-reveal asymmetries, particularly for client =192.168.198.18=, but
-nothing to threaten the AES guideline.
+One hour of measurements were taken for the four Teensy client
+modules, each reproducing the pulse-per-second signal received from
+the /AnanasServer/ plugin. As can be seen in cref:fig:synchro, client
+modules remain synchronised throughout to within just over
+\qty{200}{\nano\second} --- with group asynchronicity found as the
+absolute value of the instantaneous range of offsets for all four
+modules --- and to around \qty{80}{\nano\second} on average. These
+figures fall well within the AES guideline for time-sensitive audio of
+5% of the reference frame: around \qty{1}{\micro\second} at
+\qty{48}{\kilo\hertz}. To further contextualise these results, a
+\qty{200}{\nano\second} group asynchronicity corresponds with a sound
+propagation discrepancy in air of less than \qty{70}{\micro\meter}.
+
+Note that the three client modules for which meaningful offsets are
+captured run slightly ahead of module with IP address =192.168.48.168=,
+which was the module used as the time reference. Histograms of the
+results (see cref:fig:histos) reflect the selection of modules used
+for the experiment skewing early, particularly the module with IP
+address =192.168.198.18=; this is a quirk of the modules chosen on the
+day, their operating conditions, and the selection of I2S3 as the time
+reference, and is nothing to threaten the AES guideline.
 
 Synchronisation results represent a significant improvement over
 prior, best-effort work\nbsp[cite:@rushtonMicrocontrollerbased2023], which
@@ -6367,7 +6400,7 @@ plotHistogram(4, "192.168.48.191")
 #+RESULTS:
 [[file:./images/gen/histo4.png]]
 
-#+caption: Histograms of synchronicity measurements for three clients from cref:fig:synchro (the fourth client was used as the time reference).
+#+caption: Histograms of audio reproduction offset measurements for three clients from cref:fig:synchro (the fourth client was used as the time reference).
 #+name: fig:histos
 \begin{figure*}[h]
 \subfloat{\includegraphics[width=0.33\textwidth]{images/gen/histo1}\label{fig:histo1}}
@@ -6375,26 +6408,49 @@ plotHistogram(4, "192.168.48.191")
     \subfloat{\includegraphics[width=0.33\textwidth]{images/gen/histo4}\label{fig:histo4}}
 \end{figure*}
 
-* Conclusion
-:PROPERTIES:
-:CUSTOM_ID: chap:conclusion
-:END:
-
+** Cost Per Output Channel
 #+begin_src emacs-lisp :exports none
 (let* ((switch 200.0)
+       (num-switches 1.0)
+       (switches (* switch num-switches))
        (computer 1000.0)
        (teensy 48.0)
        (channels-per-module 2.0)
        (ports-per-switch 24.0)
-       (non-audio-ports 2.0)
-       (cost-per-channel (/
-                          (+ computer switch (* teensy (+ (- ports-per-switch non-audio-ports) 1)))
-                          (* (- ports-per-switch non-audio-ports) channels-per-module))))
+       (total-ports (* ports-per-switch num-switches))
+       (non-audio-ports (* num-switches 2.0))
+       (audio-ports (- total-ports non-audio-ports))
+       (cost-per-channel
+        (/ (+ computer switches (* teensy (+ audio-ports 1)))
+           (* audio-ports channels-per-module))))
   (format "€ %f per channel" cost-per-channel))
 #+end_src
 
 #+RESULTS:
 : € 52.363636 per channel
+
+Having touched on the costs associated with certain state of the art
+spatial audio systems in cref:sec:sota-spatial-audio
+(page \pageref{sec:sota-spatial-audio}), it is worthwhile at this point to
+confront how much an Ananas-based system might cost the interested
+user. Setting aside the cost of loudspeakers and cables, the system as
+described and demonstrated, based on a single switch, with a time
+authority Teensy connected on one port and eight Teensy client modules
+connected on eight further ports (the tenth port connected to the
+audio server) and supposing a € 1 000 computer hosting the audio
+server and control system, represents a cost per output channel of
+€ 102. Increasing the number of client modules reduces that figure; a
+full complement of twenty-two client modules plus time authority
+connected to the switch, with the same thousand-Euro computer on the
+final port, brings the per-channel cost (for forty-four channels) down
+to just over € 52. Daisy-chaining a second switch, permitting a
+doubling of the number of client modules, would result in around €
+40.50 per output channel.
+
+* Conclusion
+:PROPERTIES:
+:CUSTOM_ID: chap:conclusion
+:END:
 
 \lettrine{A}{s this work draws to a close}, in an age when the audio
 developer's toolkit is arguably better equipped than it ever has been,
@@ -6415,16 +6471,12 @@ software development, precise synchronisation of digital signal
 processors, and a detour in differentiable programming in Faust, to
 the creation and deployment of a fully-fledged synchronous distributed
 audio system that has the potential to meet the needs of those with an
-interest in exploring WFS and HOA on a modest budget. Indeed, setting
-aside the cost of loudspeakers and cables, the system as described,
-based on a single switch, with a Teensy connected to twenty-three of
-its twenty-four ports (the final port connected to the audio server)
-and driven by a € 1 000 computer, represents a cost per output channel
-of just over € 52. It is the author's hope that the demonstration of
-audio installations based on the proposed system will attract interest
-from researchers, artists and smaller institutions willing to take a
-chance on Ananas, its protocols and supporting tools, and that
-fruitful collaborations may emerge as a result.
+interest in exploring WFS and HOA on a modest budget. It is the
+author's hope that the demonstration of audio installations based on
+the proposed system will attract interest from researchers, artists
+and smaller institutions willing to take a chance on Ananas, its
+protocols and supporting tools, and that fruitful collaborations may
+emerge as a result.
 
 ** Response to the Research Questions
 
