@@ -1002,6 +1002,52 @@ Define some colours and some node and line styles.
 }
 #+end_src
 
+*** Sync Test
+
+#+begin_src latex
+\tikzset{
+  syncTest/.pic={
+    \node [device, inner ysep=.8cm] (pc) at (0, 0) {Computer};
+    \node [circle, device, right=1cm of pc, font=\scriptsize] (adaptor) {USB\\Adaptor};
+    \node [device, inner xsep=1.25cm, above right=1cm and 1cm of adaptor] (hub) {USB Hub};
+    \node [device, inner xsep=1.5cm, below right=1cm and 1cm of adaptor] (switch) {Switch};
+    \node [authority, inner ysep=.25cm, right=1cm of adaptor] (auth) {Time\\Authority};
+    \node [module, font=\normalsize, below right=0cm and 1cm of hub] (t41-1) {T41};
+    \node [module, font=\normalsize, below right=.8cm and 1cm of hub] (t41-2) {T41};
+    \node [module, font=\normalsize, below right=1.6cm and 1cm of hub] (t41-3) {T41};
+    \node [module, font=\normalsize, below right=2.4cm and 1cm of hub] (t41-4) {T41};
+    \node [device, inner ysep=.25cm, right=5cm of auth] (logic) {Logic\\Analyser};
+
+    \draw [usb, thick] (pc.east) -- (adaptor.west);
+    \draw [usb, thick] (adaptor.north east) -- (hub.south west);
+    \draw [usb, thick] (auth.north) -- (auth.north |- hub.south);
+    \draw [usb, thick] (t41-1.west) -- (hub.south east);
+    \draw [usb, thick] (t41-2.west) -- ([xshift=1.5cm]hub.south);
+    \draw [usb, thick] (t41-3.west) -- ([xshift=.75cm]hub.south);
+    \draw [usb, thick] (t41-4.west) -- (hub.south);
+    \draw [usb, thick] (logic.north) |- (hub.east);
+
+    \draw [ptp, thick] (adaptor.south east) -- (switch.north west);
+    \draw [ptp, thick] (auth.south) -- (auth.south |- switch.north);
+    \draw [ptp, thick] (t41-1.west) -- (switch.north);
+    \draw [ptp, thick] (t41-2.west) -- ([xshift=.75cm]switch.north);
+    \draw [ptp, thick] (t41-3.west) -- ([xshift=1.5cm]switch.north);
+    \draw [ptp, thick] (t41-4.west) -- (switch.north east);
+
+    \draw [audio, thick] (t41-1.east) -- ([yshift=.5cm]logic.west);
+    \draw [audio, thick] (t41-2.east) -- ([yshift=.125cm]logic.west);
+    \draw [audio, thick] (t41-3.east) -- ([yshift=-.125cm]logic.west);
+    \draw [audio, thick] (t41-4.east) -- ([yshift=-.5cm]logic.west);
+
+    \matrix [draw, ampersand replacement=\&] at (1.75, 2.5) {
+      \draw [usb, thick] (0,0) -- (1,0); \& \node [legend, font=\scriptsize\itshape] {USB}; \\
+      \draw [ptp, thick] (0,0) -- (1,0); \& \node [legend, font=\scriptsize\itshape] {Ethernet}; \\
+      \draw [audio, thick] (0,0) -- (1,0); \& \node [legend, font=\scriptsize\itshape] {Logic analyser probe}; \\
+    };
+  }
+}
+#+end_src
+
 * Acknowledgements
 :PROPERTIES:
 :UNNUMBERED: notoc
@@ -2163,6 +2209,16 @@ Cube/\nbsp[cite:@upthegroveSpatialization2018] (cref:fig:virginia-cube). A
 Dante-based system,[fn:10] The Cube is driven by numerous
 Dante-enabled Yamaha XMV 82 ADD amplifiers and BSS BLU 806 digital
 signal processors, each of which costing several thousand Euros.
+
+#+name: fig:eichler-hall
+#+caption: The Eichler Hall at Michigan State University. Image taken from [[https://music.msu.edu/areas-ensembles/composition/ambisonics/]].
+[[./images/eichler-hall.jpg]]
+
+Perhaps the largest dedicated higher order ambisonics installation in
+the United States, the Eichler Hall 143.2 installation at Michigan
+State University (East Lansing, Michigan, USA; see
+cref:fig:eichler-hall) is a \qty{200}{\square\meter} space populated
+with Genelec 4410A loudspeakers.
 
 #+name: fig:empac-wfs
 #+caption: The EMPAC high-resolution modular loudspeaker array for wave field synthesis.
@@ -6200,6 +6256,15 @@ of the experiment is described in the following sections.
 
 *** Hardware Setup
 
+#+name: fig:sync-test
+#+caption: Diagram of the hardware setup for the inter-client synchronisation test.
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+  \pic{syncTest};
+\end{tikzpicture}
+\end{figure}
+
 A general purpose laptop computer, running the Reaper DAW and an
 instance of the /AnanasServer/ plugin, was connected to a Dell USB-C
 multiport adapter. The USB-C adapter was in turn connected to a
@@ -6211,7 +6276,8 @@ over USB cable. The Ananas client and time authority modules were
 connected to the switch over CAT5E ethernet cable. The four Ananas
 client modules, running the =clock-subscriber= firmware, were connected
 to the logic analyser via its four sets of I2S probes. See
-cref:fig:ananas-test for an image of the experimental setup.
+cref:fig:ananas-test for an image of the experimental setup and
+cref:fig:sync-test for a diagrammatic representation.
 
 *** Software Setup
 

@@ -11903,7 +11903,10 @@ Corresponds with an equator at seated listeners' head height.
 :END:
 ...delete §5.6.1 and do §5.6.1 HW setup, §5.6.2 SW setup, §5.6.3 Data
 analysis
-***** TODO Diagram of hardware setup for synchro measurements
+***** DONE Diagram of hardware setup for synchro measurements
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-03 jeu. 17:50]
+:END:
 ***** DONE More explanation of fig 5.15
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-12-02 mer. 17:11]
@@ -11917,6 +11920,26 @@ Not easy to understand why offsets are negative, etc. See Tanguy's email.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-12-02 mer. 18:07]
 :END:
-***** TODO Add Michigan State's Eichler Hall to spatial SotA
+***** DONE Add Michigan State's Eichler Hall to spatial SotA
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-03 jeu. 16:22]
+:END:
 
 Entered on [2026-12-01 mar. 18:26]
+*** 2026-12-03 jeudi
+**** Testing Ananas at Grame                 :SPATIALAUDIO:NETWORKEDAUDIO:
+Fitting my third order system to the fourth order array at Grame
+proved a little complicated. The stage box only has sixteen jack
+inputs so it wouldn't have been possible to bring more Teensies (and
+USB cables, and ethernet cables) and modify /AnanasHOA/ to support a
+fourth order control interface. Anyway, selecting the right
+loudspeakers such that the decoder matrix coefficients weren't really
+high, even after regularisation, was a challenge. I had to knock down
+the level of the sixteen ACN-encoded channels that I'm transmitting by
+roughly 6 dB to avoid distortion. Better that way than by adding a
+post dot-product gain in the Faust code. I upped ~lambda~ in the
+regularisation computation from 0.01 to 0.1 with the aim of generating
+less-extreme decoder coefficients, at the expense of some spatial
+resolution.
+
+Entered on [2026-12-03 jeu. 12:11]
