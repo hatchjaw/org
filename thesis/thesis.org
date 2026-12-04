@@ -6212,18 +6212,18 @@ simulated medium of propagation, and focused sources up to
 
 *** Higher Order Ambisonics
 
-#+name: fig:ananas-hoa
-#+caption: Ananas driving a third order HOA system.
+#+name: fig:ananas-hoa-ujm
+#+caption: Ananas driving a third order HOA system at Université Jean Monnet, Saint-Étienne, France.
 [[./images/ananas-hoa.jpeg]]
 
 An Ananas-based third order ambisonics system was tested at Université
-Jean Monnet, Saint-Étienne, France. The circular array of sixteen
-loudspeakers, of approximately \qty{6}{\meter} diameter, consisted of
-an evenly-spaced ring of eight Focal Alpha 50 Evo speakers at \(z
-=\;\)\qty{0}{\meter}, corresponding with approximate head height for a
-seated listener, and another ring of eight Focal Alpha 80 speakers at
-\(z =\;\)\qty{1.3}{\meter}, offset from the lower ring by 22.5° (see
-cref:fig:ananas-hoa).
+Jean Monnet (UJM), Saint-Étienne, France. The circular array of
+sixteen loudspeakers, of approximately \qty{6}{\meter} diameter,
+consisted of an evenly-spaced ring of eight Focal Alpha 50 Evo
+speakers at \(z =\;\)\qty{0}{\meter}, corresponding with approximate
+head height for a seated listener, and another ring of eight Focal
+Alpha 80 speakers at \(z =\;\)\qty{1.3}{\meter}, offset from the lower
+ring by 22.5° (see cref:fig:ananas-hoa-ujm).
 
 Teensy modules were connected to two loudspeakers each via stereo
 \qty{3.5}{\milli\meter} jack to dual RCA audio cable; four modules for
@@ -6238,6 +6238,44 @@ assigned. Sixteen ACN-encoded audio channels were set up as sends to
 the network bus. Once again, anecdotally, the HOA implementation
 worked, effectively decoding and reproducing the pre-encoded
 ACN-format recording.
+
+Ananas was also tested in third-order ambisonic form at Grame CNCM,
+Villeurbanne, France. The studio at Grame (see
+cref:fig:ananas-hoa-grame) provides an elliptical dome of twenty-five
+loudspeakers of approximately \qty{8.5}{\meter} length,
+\qty{5}{\meter} width, and \qty{3.1}{\meter} height, with \(z
+=\;\)\qty{0}{\meter} corresponding with floor level: two Neumann KH
+310 loudspeakers as front-left and front-right, four Neumann KH 120 at
+\(z =\;\)\qty{0.4}{\meter}, six Neumann KH 150 at \(z
+=\;\)\qty{1.24}\meter, eight more at \(z =\;\)\qty{2.3}{\meter}, and
+five Neumann KH 120 at \(z =\;\)\qty{3.1}{\meter}, plus two Neumann KH
+870 subwoofers. The system is in fact set up for fourth-order
+ambisonic reproduction, but the Yamaha Tio1608 I/O rack via which it
+was possible to interface with the system via quarter-inch jack has
+only sixteen line inputs; thus, as with the test at UJM, eight Teensy
+modules were employed, connected to the Tio1608 via stereo
+\qty{3.5}{\milli\meter} jack to dual mono quarter-inch jack cable,
+routed to sixteen of the twenty-five speakers, and a third-order
+implementation demonstrated.
+
+#+name: fig:ananas-hoa-grame
+#+caption: Ananas driving a third order HOA installation at Grame CNCM, Villeurbanne, France.
+[[./images/grame.jpeg]]
+
+Selecting an appropriate subset of the loudspeaker array to bend it to
+a third-order application proved challenging. For certain combinations
+of speakers, some decoder coefficients were computed with very high
+values, even following regularisation, which gave rise to clipping
+distortion. In the end an array consisting of the ring of four
+loudspeakers at \(z =\;\)\qty{0.4}{\meter}, two at the left and right
+of the array at \(z =\;\)\qty{1.24}{\meter}, six in two trios, front
+and back, at \(z =\;\)\qty{2.3}{\meter}, and another ring of four at
+\(z =\;\)\qty{3.1}{\meter} proved a workable compromise. It was,
+however, necessary to reduce the gain of the ACN-format channels in
+Reaper by around \qty{6}{\deci\bel} to avoid clipping. This was
+doubtless a consequence of attempting to fit a third-order system with
+the bare-minimum sixteen output channels to a speaker array that is
+significantly less geometrically regular than the one used at UJM.
 
 ** Synchronisation Results
 :PROPERTIES:
