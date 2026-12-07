@@ -11570,7 +11570,10 @@ particularly the gateway, that has to be =255.255.0.0=.
 :END:
 State contributions at the beginning of each technical chapter and
 their associated papers.
-***** TODO §1.7.3 could be much longer
+***** DONE §1.7.3 could be much longer
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 14:51]
+:END:
 That's /State of the Art Spatial Audio Installations/. Romain: "I think this section could be improved. First, I would diffenrtiate what's done in academia from what's done in the industry. L-acoustics systems are quite different from the ones found in academic context. I think it could be interesting to compare them a little bit. How are the speakers placed, why, etc.? What are the underlying tehcniques. I think I remember L-acoustics is based on VBAP because they can't afford to have a sweetspot effect when they install their system in large spaces. Also you don't talk about ambisonics systems in academia. Almost every single big American university has one. Not to mention systems at Ircam, SAT in Montereal, etc. The example you give for AAU is great, but you should emphasize the fact that it is just an example. Anyway, this section could probably be longer and a bit more exhaustive with more pics, etc."
 ***** DONE Mitigate overlap between §1.9 and §2.2
 :LOGBOOK:
@@ -11591,7 +11594,10 @@ I already have /Anatomy of a Datagram/.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-11-03 mar. 09:09]
 :END:
-***** TODO Also say what each of WFS and HOA can and can't do
+***** DONE Also say what each of WFS and HOA can and can't do
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 14:51]
+:END:
 ...before going into technical detail, §1.7.2.
 ***** DONE Expand §1.8.1 /State of the Art Distributed Audio Systems/ 
 :LOGBOOK:
@@ -11630,7 +11636,10 @@ delay line is ran on independent MCUs for example, etc... That would
 be especially useful for people who don't know Faust :)" --- but I
 think I'm already pointing the reader toward figure 1.6 that
 illustrates this point...
-***** TODO More detail on distributed HOA
+***** DONE More detail on distributed HOA
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 14:50]
+:END:
 §2.4.2. Romain: "If you don't take the "easy" ambitools route as I
 suggested, more details will have to be provided here on how this
 works (but I'm sure you know that already :) )."
@@ -11943,3 +11952,61 @@ less-extreme decoder coefficients, at the expense of some spatial
 resolution.
 
 Entered on [2026-12-03 jeu. 12:11]
+*** 2026-12-07 lundi
+**** Even more thesis todos                                      :WRITING:
+***** DONE Update abstract with Romain's retranslation
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 14:56]
+:END:
+See his email for the text. Remember to update the folio page too, and
+Adum.
+***** TODO Say something about computational load
+for WFS and HOA on the Teensy for a given number of
+channels/sources. A table would be nice.
+***** TODO Give an example of serial monitoring a Teensy
+***** DONE In future work, mention Clemens' work
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 19:20]
+:END:
+and cite his IS2 paper.
+***** TODO And revisit what I wrote about that after doing the computational load experiments
+***** TODO Polish the bibliography
+Romain says to remove "Dr" in [123], remove URLs, etc...
+***** DONE Cover page, Cristina is associate professor
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 14:59]
+:END:
+« Professeure Associée » je suppose.
+***** DONE Cover page, Romain is "Co-directeur de thèse"
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 14:59]
+:END:
+***** DONE §1.1.1, try to fit footnote 1 on one page
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 15:13]
+:END:
+***** DONE Fig 1.2, increase font sizes
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 15:06]
+:END:
+and maybe reduce the size of the figure overall. Ed. font size
+increase already done; I just forgot to upload the new images to
+Overleaf.
+***** DONE §2.2.1, fix orphaned word on page 34
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 15:15]
+:END:
+~\baselineskip~ or something like that.
+***** DONE Reduce size of fig 3.2
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 15:18]
+:END:
+Not a suggestion Romain made, but I think it's too big.
+***** DONE §4.3, para 2, add comma after e.g.
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-07 lun. 15:19]
+:END:
+"e.g., 48 kHz"
+***** TODO Add more description to Faust code in appendix A
+
+Entered on [2026-12-07 lun. 14:37]

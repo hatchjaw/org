@@ -1141,34 +1141,40 @@ processing, embedded systems, time exchange
 :END:
 
 #+begin_abstract
-L'accès aux systèmes audio spatialisés à grande échelle demeure
-difficile, malgré l'intérêt considérable que leur portent la recherche
-comme l'industrie. Le coût des interfaces audio à très grand nombre de
-canaux et des systèmes de traitement numérique du signal puissants
-rend ces installations hors de portée de pratiquement tous les
-acteurs, à l'exception des institutions les mieux dotées. La dimension
-auditive de l'expérience immersive reste ainsi relativement peu
-explorée dans l'art sonore et la réalité virtuelle, en raison du seuil
-d'entrée élevé des techniques de synthèse de champ sonore que sont la
-synthèse de champ d'ondes (WFS) et l'ambisonie d'ordre supérieur
-(HOA).
+Malgré l’intérêt considérable qu’ils suscitent tant dans le monde de
+la recherche que dans l’industrie, les systèmes de spatialisation
+sonore à grande échelle restent difficilement accessibles. Le coût des
+interfaces audio comportant un grand nombre de canaux et des
+ressources de calcul nécessaires au traitement numérique du signal
+réserve généralement ces installations aux institutions disposant de
+moyens financiers importants. La dimension sonore de l’immersion
+demeure ainsi relativement peu explorée dans les domaines de la
+création sonore et de la réalité virtuelle, notamment en raison des
+difficultés techniques et des coûts associés à la mise en œuvre de
+techniques de synthèse de champs sonores telles que la synthèse de
+fronts d’onde (Wave Field Synthesis, WFS) et l’ambisonie d’ordre
+supérieur (Higher-Order Ambisonics, HOA).
 
-Cette thèse décrit un système modulaire et extensible de
-spatialisation sonore distribuée, qui tire parti de l'une des
-nombreuses plateformes audio embarquées à bas coût apparues au cours
-de la dernière décennie environ. Un réseau ethernet de tels
-dispositifs fait office de processeur de signal numérique distribué et
-coordonné. Grâce à la récupération de l'horloge média et de l'instant
-de présentation, déduite d'échanges d'informations temporelles fondés
-sur le protocole PTP (Precision Time Protocol) de la norme IEEE 1588,
-les modules matériels restent synchronisés à l'échelle de la
-sub-microseconde. Le système repose en outre sur un serveur audio
-intégré à une station de travail audionumérique, ainsi que sur des
-protocoles conçus pour la transmission en réseau de flux audio, de
-données de contrôle et de la découverte des dispositifs, dans un
-contexte à contraintes temporelles strictes. Des algorithmes de
-spatialisation sonore, sous forme parallélisée, s'appuient sur ce
-socle synchronisé avec précision.
+Cette thèse présente une architecture modulaire et extensible de
+spatialisation sonore distribuée, fondée sur l’utilisation de
+plateformes audio embarquées à faible coût, dont le développement
+s’est considérablement accéléré au cours de la dernière
+décennie. Interconnectées au sein d’un réseau Ethernet, ces
+plateformes constituent un système distribué de traitement numérique
+du signal dont les différents modules fonctionnent de manière
+synchronisée. La récupération de l’horloge audio et la détermination
+des instants de restitution des échantillons, à partir d’informations
+temporelles échangées au moyen du protocole PTP (Precision Time
+Protocol, norme IEEE 1588), permettent d’assurer une synchronisation
+des modules matériels avec une précision inférieure à la
+microseconde. Le système s’appuie également sur un serveur audio
+intégré à une station de travail audionumérique (DAW), ainsi que sur
+un ensemble de protocoles assurant la transmission des flux audio et
+des données de contrôle, et la découverte automatique des dispositifs
+sur le réseau, dans le respect de contraintes temps réel
+strictes. Cette infrastructure distribuée et précisément synchronisée
+permet ainsi l’exécution parallèle d’algorithmes de spatialisation
+sonore.
 
 *Mots-clés :* audio spatialisé, protocoles réseau, traitment du signal
 distribué, systèmes embarqués, échange temporel
@@ -1532,7 +1538,7 @@ sticks!(p[1], y2, marker=:circle,
         yformatter=y -> "0x" * string(Int(round(y)), base=16))
 for i in range(6, 12)
     hex_str = "0x" * string(y2[i], base=16)
-    annotate!(i + .3, y2[i] + 100, text(hex_str, 8, :black, :bottom))
+    annotate!(i + .375, y2[i] + 100, text(hex_str, 10, :black, :bottom))
 end
 
 savefig("./images/gen/audio-signal-detail.png")
@@ -2726,6 +2732,8 @@ oscillator or direct digital synthesiser\nbsp[cite:@friedtNetwork2023],
 but this demands that sensitive direct hardware modification be made
 to the device, taking matters beyond the realms of accessibility.
 
+#+latex: \enlargethispage{\baselineskip}
+
 *** Teensy 4.1
 
 Having ruled out the Raspberry Pi as a potential platform for
@@ -3654,7 +3662,7 @@ process = diff(+);
     (xml-print svg)
     (buffer-string)))
 #+end_src
-#+attr_latex: :width .75\linewidth :float t
+#+attr_latex: :width .666\linewidth :float t
 #+attr_org: :width 300
 #+name: fig:diffadd
 #+caption: Differentiable addition primitive applied to dual signals
@@ -4924,11 +4932,11 @@ condition the audio clocks of the modules such that sampling rate
 parity is achieved; this is a process referred to as /media clock
 recovery/\nbsp[cite:@crankshawMedia2021].
 
-In the case of the i.MXRT1062 MCU this process is achieved by using the
-nanoseconds-per-second PTP-derived adjustment value at second \(n\),
-\(a_{n}\), to adjust the sampling rate. For a nominal sampling rate
-\(f_{s}\) (e.g. \qty{48}{\kHz}), the sampling rate, \(\hat{f}_{s,n}\) that
-"matches" that of the time authority is found simply as
+In the case of the i.MXRT1062 MCU this process is achieved by using
+the nanoseconds-per-second PTP-derived adjustment value at second
+\(n\), \(a_{n}\), to adjust the sampling rate. For a nominal sampling
+rate \(f_{s}\) (e.g., \qty{48}{\kHz}), the sampling rate, \(\hat{f}_{s,n}\)
+that "matches" that of the time authority is found simply as
 
 #+NAME: eq:sampling-rate-recovery-1
 \begin{equation}
@@ -6684,8 +6692,9 @@ relative to each secondary source, as described by Spors et
 al.\nbsp[cite:@sporsTheory2008], in order to determine which loudspeakers
 should be active. Further, at the time of writing, no strategy is in
 place to smooth the transition between virtual and focused sources ---
-on crossing the \(y\)-axis, sound sources make a sudden change from
-one to the other, which can give rise to signal discontinuities;
+on crossing the \(y\)-axis (for a linear installation this is the
+boundary of the speaker array), sound sources make a sudden change
+from one to the other, which can give rise to signal discontinuities;
 ideally interpolation should be added between the two source type
 subalgorithms in a thin region around \(y = 0\).  One significant
 limitation of the WFS implementation described here relates to the
@@ -6710,6 +6719,32 @@ convolution of its output with the stored impulse response, which
 could be facilitated by the availability on the i.MXRT1062 MCU of the
 CMSIS-DSP software library[fn:38] and its datatypes and functions for
 efficiently performing fast Fourier transforms.
+
+Although two output channels per Teensy module represents scalability
+by small, low-cost increments, it may not ultimately be the most
+effective use of the platform for future applications to extremely
+high-density secondary source arrays consisting of many tens or even
+hundreds of loudspeakers. Indeed, it has been demonstrated, by one of
+the author's colleagues, that, via time division multiplexing and a
+two-board stack of custom companion PCBs (replacing the Teensy's
+official audio add-on board), up to thirty-two output audio channels
+can be produced\nbsp[cite:@wegenerAccessible2026]. Assuming the
+availability and affordability of the companion PCBs, just two such
+devices, synchronised by Ananas' media clock and presentation time
+recovery strategies and served audio by an Ananas server, could in
+principle support up to seventh order ambisonics and its minimum
+sixty-four loudspeakers. As stated above, this would be contingent on
+a reduction in the per-packet frame count to accommodate the extra
+audio channels; nonetheless, the computational demands posed by
+ambisonics are sufficiently modest that, should a stable
+eight-frames-per-packet system be developed, HOA installations of that
+order on the proposed platform should be within reach. The
+capabilities of such a high channel-count device as regards WFS remain
+to be fully explored, however. Experiments to-date featured a single
+virtual source whose position was fixed at compile time; for multiple,
+runtime-positionable virtual sources the Teensy may struggle to
+perform all the requisite DSP --- and provide enough memory --- for
+thirty-two output channels.
 
 As stated in cref:sec:ddsp-conclusion (page
 \pageref{sec:ddsp-conclusion}), a number of possibilities remain for
@@ -6945,7 +6980,7 @@ Moxa.
 decimal equivalents to hexadecimal numbers will be indicated with
 subscript 10, e.g., 56 322_{10}.
 
-[fn:12] Actually, given available negative exponents from -126 to -1,
+[fn:12] Actually, given negative exponents ranging from -126 to -1,
 and a fraction of 23 bits for each exponent, around 49.2\nbsp%. The
 remainder consists of numbers in \(\pm[1, 3.4 \times 10^{38}]\), plus space
 reserved for representing infinity and /non-numbers/.
