@@ -12010,3 +12010,65 @@ Not a suggestion Romain made, but I think it's too big.
 ***** TODO Add more description to Faust code in appendix A
 
 Entered on [2026-12-07 lun. 14:37]
+*** 2026-12-08 mardi
+**** Computational load measurements               :ANANAS:NETWORKEDAUDIO:
+***** HOA
+#+begin_src emacs-lisp
+(expt 18 2)
+#+end_src
+
+#+RESULTS:
+: 324
+
+- 16 channels, i.e. third order, \((3 + 1)^{2} = 16\): 4.2 % CPU
+- Fourth order, \((4 + 1)^{2} = 25\) channels: 5.7 %
+- Fifth order, 36 channels: 8.6 %
+- Sixth order, 49 channels: 10.4 %
+- Seventh order, 64 channels: 13.2 %
+- Eighth order, 81 channels: 18.4 %
+- Ninth order, 100 channels: 23.5 %
+- Tenth order, 121 channels: 28.0 %
+- Eleventh order, 144 channels: 34.0 %
+- Twelfth order, 169 channels: 40.5 %
+- Thirteenth order, 196 channels: 48.4 %
+- Fourteenth order, 225 channels: 56.1 %
+- Fiftheenth order, 256 channels: 64.1 %
+- Sixteenth order, 289 channels: 74.0 %
+- Seventeenth order didn't work
+
+***** WFS
+#+begin_src emacs-lisp
+(sqrt (+ (expt 3 2) (expt (* 2 2.25) 2)))
+#+end_src
+
+#+RESULTS:
+: 5.408326913195984
+
+- 8 virtual/focused sources: 13.5 % CPU, max hypotenuse: 11.4 m
+- 16 sources: 27.5 %, 5.4 m
+- 24 sources: 42.7 %, 3.5 m
+- 32 sources: 60.3 %, 2.55 m
+- 40 sources: 75.1 %, 1.87 m
+- 44 sources: 69.3 %, 0.84 m
+
+***** Example serial print
+
+#+begin_example
+========= IP: 192.168.48.171 | MAC: 04:E9:E5:14:30:AB | SN: 13231790 =========
+PTP t1: 22751962543968, t2: 22751962544824, t3 22751963136466, t4 22751963136913
+  Mode: fine, Drift: -25.007859, Offset: 5, Delay 651, Adjust: 2821.263977
+  Sync rx: 257, follow-up rx: 256 (follow-up loss: 0.389107 %)
+Clock subscriber - Frames/Fs: 32/48000 (48000.1353827508864924)
+  PLL4 DIV: 29, NUM: 184082313, DENOM: 1000000000; SAI1 PRED: 3, PODF: 19
+  Audio-PTP offset: -13 ns (Accumulated: -9 ns)
+Ananas Client:     % CPU: 0.880000 (max 1.248000)
+  ENET % CPU: 0.064000 (max 44.688004)
+  Packets received: 780152 Average reception interval: 2.953300e+07 ns
+  Read index: 2, Write index: 52, 50 % full.
+  Packet offset: 21539 ns (1 frames), Times adjusted: 1
+wfs:               % CPU: 26.927999 (max 29.935999)
+Module:            % CPU: 28.096001 (max 39.296001)
+==============================================================================
+#+end_example
+
+Entered on [2026-12-08 mar. 14:25]
