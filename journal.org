@@ -11960,16 +11960,25 @@ Entered on [2026-12-03 jeu. 12:11]
 :END:
 See his email for the text. Remember to update the folio page too, and
 Adum.
-***** TODO Say something about computational load
+***** DONE Say something about computational load
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-09 mer. 15:41]
+:END:
 for WFS and HOA on the Teensy for a given number of
 channels/sources. A table would be nice.
-***** TODO Give an example of serial monitoring a Teensy
+***** DONE Give an example of serial monitoring a Teensy
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-09 mer. 17:40]
+:END:
 ***** DONE In future work, mention Clemens' work
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-12-07 lun. 19:20]
 :END:
 and cite his IS2 paper.
-***** TODO And revisit what I wrote about that after doing the computational load experiments
+***** DONE And revisit what I wrote about that after doing the computational load experiments
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-09 mer. 15:45]
+:END:
 ***** TODO Polish the bibliography
 Romain says to remove "Dr" in [123], remove URLs, etc...
 ***** DONE Cover page, Cristina is associate professor
@@ -12007,7 +12016,10 @@ Not a suggestion Romain made, but I think it's too big.
 - State "DONE"       from "TODO"       [2026-12-07 lun. 15:19]
 :END:
 "e.g., 48 kHz"
-***** TODO Add more description to Faust code in appendix A
+***** DONE Add more description to Faust code in appendix A
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-09 mer. 19:11]
+:END:
 
 Entered on [2026-12-07 lun. 14:37]
 *** 2026-12-08 mardi
@@ -12038,18 +12050,25 @@ Entered on [2026-12-07 lun. 14:37]
 
 ***** WFS
 #+begin_src emacs-lisp
-(sqrt (+ (expt 3 2) (expt (* 2 2.25) 2)))
+(let ((minY -1.25)
+      (maxX 1.1))
+  (sqrt (+ (expt minY 2) (expt (* 2 maxX) 2))))
 #+end_src
 
 #+RESULTS:
-: 5.408326913195984
+: 2.530316185775999
 
-- 8 virtual/focused sources: 13.5 % CPU, max hypotenuse: 11.4 m
-- 16 sources: 27.5 %, 5.4 m
-- 24 sources: 42.7 %, 3.5 m
+- 4 virtual/focused sources: 6.2 % CPU, max hypotenuse: 23.44 m
+- 8 sources: 12.7 %, 11.40 m
+- 12 sources: 19.6 %, 7.39 m
+- 16 sources: 27.5 %, 5.41 m
+- 20 sources: 35.3 %, 4.25 m
+- 24 sources: 42.1 %, 3.53 m
+- 28 sources: 56.6 %, 2.92 m
 - 32 sources: 60.3 %, 2.55 m
-- 40 sources: 75.1 %, 1.87 m
-- 44 sources: 69.3 %, 0.84 m
+- 36 sources: 66.1 %, 2.14 m
+- 40 sources: 74.4 %, 1.87 m
+- 44 sources: 68.4 %, 0.84 m
 
 ***** Example serial print
 
@@ -12069,6 +12088,26 @@ Ananas Client:     % CPU: 0.880000 (max 1.248000)
 wfs:               % CPU: 26.927999 (max 29.935999)
 Module:            % CPU: 28.096001 (max 39.296001)
 ==============================================================================
+#+end_example
+
+***** WFS build report
+
+****** 16 sources
+
+#+begin_example
+teensy_size: Memory Usage on Teensy 4.1:
+teensy_size:   FLASH: code:242020, data:31928, headers:8672   free for files:7843844
+teensy_size:    RAM1: variables:193216, code:233592, padding:28552   free for local variables:68928
+teensy_size:    RAM2: variables:83040  free for malloc/new:441248
+#+end_example
+
+****** 44 sources
+
+#+begin_example
+teensy_size: Memory Usage on Teensy 4.1:
+teensy_size:   FLASH: code:301412, data:31928, headers:8672   free for files:7784452
+teensy_size:    RAM1: variables:193216, code:292984, padding:1928   free for local variables:36160
+teensy_size:    RAM2: variables:83040  free for malloc/new:441248
 #+end_example
 
 Entered on [2026-12-08 mar. 14:25]

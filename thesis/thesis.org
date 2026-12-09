@@ -3347,10 +3347,7 @@ only be aware of the coefficients for the corresponding \(i\)^{th} and
 code describing a distributed decoder for a third order HOA system,
 with its two rows of decoder coefficients represented as a pair of
 parallel ~hslider~ instances. The dot product for each row, as per
-cref:eq:hoa-output, is computed by the function ~linalg.dot~. Note the
-use of the signal interleaving function in the definition of that
-function; its mathematical description can be found in
-cref:eq:interleave (page \pageref{eq:interleave}).
+cref:eq:hoa-output, is computed by the function ~linalg.dot~.
 
 The HOA plugin should provide a server for ACN-encoded audio channels
 and a control interface that facilitates the assignment of Cartesian
@@ -6178,6 +6175,96 @@ namespace ananas::HOA
 };
 #+end_src
 
+*** Debugging the Firmware
+
+Without the conveniences of execution pausing and inspection of
+variables, debugging code running on an embedded system such as the
+Teensy, particularly when running a program with real-time deadlines
+such as that dealing with audio data, can be extremely difficult. One
+debugging option, when a device is connected to a computer via USB
+cable, is to print information to USB serial using the ~Serial.print()~
+and ~Serial.printf()~ functions; that is the approach taken by the
+various Ananas client firmware. A variety of Ananas classes, including
+the ~ComponentManager~ and ~ProgramComponent~, implement Teensy's
+~Printable~ interface and can thus be passed directly to ~Serial.printf()~
+as parameters and a range of information about them delivered to a
+terminal emulator. Setting a ~SystemUtils::LogLevel~ flag in the
+top-level C++ file for a given firmware to ~Medium~ or ~High~ causes
+periodic USB serial reports to be provided; an example report for the
+WFS module firmware is shown in cref:lst:serial-print.
+
+#+name: lst:serial-print
+#+caption: Example USB serial print output for the WFS module. 
+#+begin_src text
+========= IP: 192.168.48.171 | MAC: 04:E9:E5:14:30:AB | SN: 13231790 =========
+PTP t1: 22751962543968, t2: 22751962544824, t3 22751963136466, t4 22751963136913
+  Mode: fine, Drift: -25.007859, Offset: 5, Delay 651, Adjust: 2821.263977
+  Sync rx: 257, follow-up rx: 256 (follow-up loss: 0.389107 %)
+Clock subscriber - Frames/Fs: 32/48000 (48000.1353827508864924)
+  PLL4 DIV: 29, NUM: 184082313, DENOM: 1000000000; SAI1 PRED: 3, PODF: 19
+  Audio-PTP offset: -13 ns (Accumulated: -9 ns)
+Ananas Client:     % CPU: 0.880000 (max 1.248000)
+  ENET % CPU: 0.064000 (max 44.688004)
+  Packets received: 780152 Average reception interval: 2.953300e+07 ns
+  Read index: 2, Write index: 52, 50 % full.
+  Packet offset: 21539 ns (1 frames), Times adjusted: 1
+wfs:               % CPU: 26.927999 (max 29.935999)
+Module:            % CPU: 28.096001 (max 39.296001)
+==============================================================================
+#+end_src
+
+Line 1 identifies the module, giving its IP and MAC addresses and
+serial number. Lines 2-4 give information about the ~PTPSubscriber~
+implementation, its most recent timestamps and the drift, offset,
+delay and nanosecond-per-second adjustment as derived from the PTP
+algorithm. Additionally, information about dropped follow-up packets
+is provided --- it was discovered during development that clock
+subscribers sometimes receive a sync packet but not the corresponding
+follow-up, which can have a deleterious effect on time exchange and
+thus media clock recovery, a phenomenon whose origin was isolated to
+the MikroTik switch. Backed up in part by information derived from USB
+serial reports such as given in cref:lst:serial-print, this loss of
+follow-up packets was reported to MikroTik and, ultimately, an updated
+version of the switch's firmware provided by the manufacturer. This
+update mitigated the issue but didn't eliminate it altogether; as can
+be seen in the example in cref:lst:serial-print, one sync packet in
+257 was not accompanied by a follow-up packet; this, however,
+represents a vast improvement over initial findings whereby follow-up
+loss was liable to exceed 10 %.
+
+Lines 5-7 of the USB serial report provide information derived from
+the ~AudioSystemManager~, including the reported sampling rate and
+associated clock divider register values; finally the audio-PTP
+offset, as derived in cref:eq:audio-ptp-offset and used in the
+proportional-integral controller in cref:eq:sampling-rate-recovery-2
+(page \pageref{eq:audio-ptp-offset}) is displayed.
+
+Lines 8-12 deal with the ~ananas::AudioClient~ class and its behaviour,
+beginning with the current and all-time maximum percent CPU time
+associated with its audio processing routine, followed by the
+equivalent for networking processing. The average packet reception
+interval proved useful during development for indirectly debugging the
+audio server implementation and how frequently it was transmitting
+audio packets. This section continues with information about the
+client's packet buffer and its presentation time offset from PTP time,
+having selected the packet timestamped with the smallest available
+positive offset. "Times adjusted" refers to the number of times that
+the audio client has had to seek through the packet buffer for the
+closest-timestamped packet to PTP time, something that must occur, for
+example, following the short delay incurred on the audio server when
+pressing play in the DAW.
+
+Current and maximum percentage CPU time for the WFS algorithm is given
+on line 13, and the equivalent for audio processing on the module as a
+whole (audio client plus WFS algorithm in this case) provided on
+line 14. As can be seen, this manner of USB serial report bears
+similarities with the information provided in an ACDP packet, albeit
+providing significantly more detail --- more detail than required in
+the Network Overview pane of the Ananas audio plugins, but just about
+everything one might need during development to assess the runtime
+behaviour of a client and to be informed of potential issues as they
+arise.
+
 Code for all microcontroller firmware, including the time authority,
 can be found at [[https://github.com/hatchjaw/ananas-client]].
 
@@ -6520,6 +6607,97 @@ plotHistogram(4, "192.168.48.191")
     \subfloat{\includegraphics[width=0.33\textwidth]{images/gen/histo4}\label{fig:histo4}}
 \end{figure*}
 
+** Computational Demands
+:PROPERTIES:
+:CUSTOM_ID: sec:computational-load
+:END:
+
+The WFS and HOA algorithms were subjected to computational load
+measurements to assess the limits of their respective performance on
+the Teensy platform. For WFS, the algorithm was tested with various
+numbers of virtual/focused sources; the Ananas server was configured
+to transmit the corresponding number of audio channels up to the
+maximum of forty-four at sixteen frames per network packet; the ~MIN_Y~
+and ~MAX_X~ compile-time constants (see cref:app:distributed-wfs) were
+adjusted until the Faust algorithm almost but not quite exhausted the
+device's memory heap on startup. For HOA, various ambisonic orders
+were simulated without altering the Ananas server's transmission of
+sixteen ACN-format channels; this was essentially a test of the size
+of the pair of dot products to be calculated by the device.
+
+#+name: tab:wfs
+#+caption: Computational load measurements for the WFS algorithm, for a variety of virtual/focused source counts.
+#+attr_latex: :float multicolumn :align rrr :booktabs t
+| Num. sources | Approx. % CPU | Max. hypotenuse (m) |
+|--------------+---------------+---------------------|
+|            4 |           6.2 |               23.44 |
+|            8 |          12.7 |               11.40 |
+|           12 |          19.6 |                7.39 |
+|           16 |          27.5 |                5.41 |
+|           20 |          35.3 |                4.25 |
+|           24 |          42.1 |                3.53 |
+|           28 |          56.6 |                2.92 |
+|           32 |          60.3 |                2.55 |
+|           36 |          66.1 |                2.14 |
+|           40 |          74.4 |                1.87 |
+|           44 |          68.4 |                0.84 |
+
+The results for WFS can be seen in cref:tab:wfs. The Teensy was able
+to perform all processsing required up to and including an algorithm
+running the maximum transmissible forty-four WFS sources, with CPU
+time to spare. The /max. hypotenuse/ column indicates the maximum
+distance describable by the relative positions of virtual/focused and
+secondary sources, and is indicative of the maximum supported
+secondary source array width. Intuitively, for a low number of
+sources, available memory only need be shared amongst a commensurately
+low number of delay lines, so the maximum virtual/focused source to
+secondary source hypotenuse is correspondingly high. Conversely, for
+numerous sources, memory must be shared amongst many delay lines,
+limiting the width of the sound field that can be reproduced. Although
+the Teensy processes forty-four sources without issue, the
+corresponding maximum source distance of less than \qty{1}{\meter}
+means that such an implementation would be of limited use. This points
+to the need for a future exploration of extending the Teensy's memory
+to accommodate systems supporting many virtual/focused sources over a
+large listening area. Interestingly, although exhibiting a
+more-or-less proportional increase with source counts up to forty, CPU
+time drops off for forty-four; this is perhaps related to the
+comparatively small amount of memory associated with the delay line
+for each source at this source count.
+
+#+name: tab:hoa
+#+caption: Computational load measurements for the HOA algorithm, for a variety of ambisonic orders.
+#+attr_latex: :float multicolumn :align rrr :booktabs t
+| Ambisonic order | Num. coefficients | Approx. % CPU |
+|-----------------+-------------------+---------------|
+|               3 |                32 |           4.2 |
+|               4 |                50 |           5.7 |
+|               5 |                72 |           8.6 |
+|               6 |                98 |          10.4 |
+|               7 |               128 |          13.2 |
+|               8 |               162 |          18.4 |
+|               9 |               200 |          23.5 |
+|              10 |               242 |          28.0 |
+|              11 |               288 |          34.0 |
+|              12 |               338 |          40.5 |
+|              13 |               392 |          48.4 |
+|              14 |               450 |          56.1 |
+|              15 |               512 |          64.1 |
+|              16 |               578 |          74.0 |
+
+Cref:tab:hoa shows computational load measurements for
+HOA. All-in-all, the distributed decoder can be said to be relatively
+undemanding, requiring only 4.2 % of CPU time for third order and its
+corresponding pair of sixteen-coefficient dot products. Even seventh
+order, for which the Ananas server would need to drop down to eight
+frames per packet to effectively support, calls for only 13.2 %
+CPU. Sixteenth order, which would demand the transmission of 289
+ACN-format channels, was the highest successfully tested, and runs
+with CPU time to spare. Seventeenth was attempted, but at that order
+the Teensy would not boot --- it is likely, for such a high order,
+that the Faust algorithm exceeded the bounds of the Teensy's memory
+heap.
+
 ** Cost Per Output Channel
 #+begin_src emacs-lisp :exports none
 (let* ((switch 200.0)
@@ -6662,15 +6840,16 @@ signal graph conditionally, so, in order to support higher orders, the
 decoder would need to expose a number of coefficient parameters
 sufficient to support the highest targeted order, zeroing out higher
 order coefficients for lower order applications, but still including
-them in the computed dot product. Given that at third order the
-computation takes around 4% CPU time, the resulting inefficiency at
-low orders may be tolerable. Alternatively, different ambisonic orders
-could be represented by their own dedicated Faust algorithms and
-associated PlatformIO environments; this approach, however, strikes
-the author as unwieldy and inelegant. Similarly, the HOA control
-system would need to provide parameters accommodating a number of
-loudspeaker Cartesian coordinates up to some arbitrary maximum; this
-on its own represents a simple modification to the plugin as it
+them in the computed dot product. Given the experiment described in
+cref:sec:computational-load revealed that at seventh order the
+computation takes only around 13% CPU time, the resulting inefficiency
+at lower orders may be tolerable. Alternatively, different ambisonic
+orders could be represented by their own dedicated Faust algorithms
+and associated PlatformIO environments; this approach, however,
+strikes the author as unwieldy and inelegant. Similarly, the HOA
+control system would need to provide parameters accommodating a number
+of loudspeaker Cartesian coordinates up to some arbitrary maximum;
+this on its own represents a simple modification to the plugin as it
 stands, but creating a user interface supporting a variety of
 predetermined speaker layouts for different ambisonic orders, or
 indeed permitting the user to create custom layouts, would entail no
@@ -6735,16 +6914,19 @@ recovery strategies and served audio by an Ananas server, could in
 principle support up to seventh order ambisonics and its minimum
 sixty-four loudspeakers. As stated above, this would be contingent on
 a reduction in the per-packet frame count to accommodate the extra
-audio channels; nonetheless, the computational demands posed by
+audio channels; nonetheless, as demonstrated in
+cref:sec:computational-load, the computational demands posed by
 ambisonics are sufficiently modest that, should a stable
 eight-frames-per-packet system be developed, HOA installations of that
 order on the proposed platform should be within reach. The
 capabilities of such a high channel-count device as regards WFS remain
 to be fully explored, however. Experiments to-date featured a single
 virtual source whose position was fixed at compile time; for multiple,
-runtime-positionable virtual sources the Teensy may struggle to
-perform all the requisite DSP --- and provide enough memory --- for
-thirty-two output channels.
+runtime-positionable virtual sources, coupled with a reasonably large
+listening area, the Teensy may struggle to perform all the requisite
+DSP --- and provide enough memory --- for thirty-two output channels;
+the results in cref:sec:computational-load for WFS suggest that a low
+source count may be necessary for such a system to be viable.
 
 As stated in cref:sec:ddsp-conclusion (page
 \pageref{sec:ddsp-conclusion}), a number of possibilities remain for
@@ -6780,6 +6962,14 @@ algorithms is presented.
 :CUSTOM_ID: app:distributed-wfs
 :END:
 
+A collection of compile-time constants for the WFS algorithm are
+separated into a Faust library file, =wfsParams.lib=; see
+cref:lst:wfs-params. These include a constant for the speed of sound,
+plus a selection of constants describing the dimensions of the sound
+field, both in /virtual/ and the /focused/ directions, plus its width. The
+number of virtual/focused sound sources can be trivially updated by
+altering ~N_SOURCES~ and recompiling the accompanying =.dsp= file.
+
 #+name: lst:wfs-params
 #+caption: The =wfsParams= Faust library for use with the distributed WFS algorithm.
 #+begin_src faust
@@ -6792,7 +6982,7 @@ MAX_Y = 10;
 // max Y position (m) that a focused source can be in front of the array
 MIN_Y = -3;
 
-// Max X co-ordinate (m)
+// Max X co-ordinate (m); half the array width, effectively.
 MAX_X = 2.25;
 
 // Each module (Teensy) controls two speakers.
@@ -6801,6 +6991,26 @@ SPEAKERS_PER_MODULE = 2;
 // Number of sound sources
 N_SOURCES = 16;
 #+end_src
+
+The =.dsp= file (cref:lst:faust-wfs) describes ~N_SOURCES~ sound sources
+and computes the contribution of each to the output signal for each of
+the two loudspeakers for which the WFS module is responsible (lines
+7-11). Secondary and virtual/focused source coordinates are defined by
+~hslider~ instances (lines 14-21), and it is from these co-ordinates
+alone, with no knowledge of other modules and their loudspeaker
+positions, that computation is derived. The algorithm assumes
+loudspeakers lying on the \(y\)-axis, facing perpendicular to \(y =
+0\) towards \(y < 0\), and determines whether to compute a virtual or
+a focused source accordingly --- note the use of the ~select2~ primitive
+to this end. Note also ~smallDelay~, computed on line 44 --- this, for
+the computation of virtual sources, dispenses with the longitudinal
+component, leaving only the difference in hypotenuses, thus reducing
+the length of the delay required for such sources and meaning that
+source positions far "behind" the speaker array are possible, relying
+on the WFS prefilter for realism. No such trick is possible for
+focused sources (line 48), for which the algorithm instead uses the
+time-reversal approach\nbsp[cite:@ahrensAnalytic2012] to determine their
+per-speaker delays.
 
 #+name: lst:faust-wfs
 #+caption: Faust code for a distributed WFS module.
@@ -6872,21 +7082,34 @@ with{
 :CUSTOM_ID: app:distributed-hoa
 :END:
 
+The distributed HOA algorithm represents a relatively simple case of
+setting up and calculating a pair of dot products between the incoming
+vector of ACN-format audio channels (~par(i, numChannels, _)~, line 13)
+and each of two rows of the decoding matrix, whose coefficients are
+defined via parallel iteration on lines 10-11. The function ~linalg.dot~
+computes the dot product; note the use of the signal interleaving
+function in the definition of that function; its mathematical
+description can be found in cref:eq:interleave (page
+\pageref{eq:interleave}).
+
 #+name: lst:faust-hoa
 #+caption: Faust code for a distributed HOA decoder.
 #+begin_src faust
 declare name "Distributed HOA";
 declare description "Third order HOA for a distributed setup consisting of modules that each handle two output channels.";
 
-N = 16;
-coeffsPerRow = 16;
+// Ambisonic order
+N = 3;
+
+numChannels = (N + 1) * (N + 1);
+coeffsPerRow = (N + 1) * (N + 1);
 
 coefficients0 = par(j, coeffsPerRow, hslider("dm/0/%j", 0, -10, 10, 1e-8));
 coefficients1 = par(j, coeffsPerRow, hslider("dm/1/%j", 0, -10, 10, 1e-8));
 
-process = par(i, N, _) <:
-    (par(i, N, _),coefficients0 : linalg.dot(N)),
-    (par(i, N, _),coefficients1 : linalg.dot(N));
+process = par(i, numChannels, _) <:
+    (par(i, numChannels, _),coefficients0 : linalg.dot(numChannels)),
+    (par(i, numChannels, _),coefficients1 : linalg.dot(numChannels));
 
 routes = environment {
     // Signal interleaving function.
