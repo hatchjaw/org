@@ -1,0 +1,47 @@
+#+title: A Sample-Synchronous Distributed Audio System for Spatial and Immersive Applications
+#+subtitle: Résumé
+#+author: Thomas Albert Rushton
+#+date:
+#+options: toc:nil num:nil
+#+export_file_name: out/résumé
+#+latex_class: article
+#+latex_class_options: [11pt,a4paper]
+#+latex_header: \usepackage[margin=2cm]{geometry}
+#+latex_header: \usepackage{microtype}
+#+latex_header: \pagestyle{empty}
+#+latex_header: \usepackage{ebgaramond-maths}
+
+Malgré l’intérêt considérable qu’ils suscitent tant dans le monde de
+la recherche que dans l’industrie, les systèmes de spatialisation
+sonore à grande échelle restent difficilement accessibles. Le coût des
+interfaces audio comportant un grand nombre de canaux et des
+ressources de calcul nécessaires au traitement numérique du signal
+réserve généralement ces installations aux institutions disposant de
+moyens financiers importants. La dimension sonore de l’immersion
+demeure ainsi relativement peu explorée dans les domaines de la
+création sonore et de la réalité virtuelle, notamment en raison des
+difficultés techniques et des coûts associés à la mise en œuvre de
+techniques de synthèse de champs sonores telles que la synthèse de
+fronts d’onde (Wave Field Synthesis, WFS) et l’ambisonie d’ordre
+supérieur (Higher-Order Ambisonics, HOA).
+
+Cette thèse présente une architecture modulaire et extensible de
+spatialisation sonore distribuée, fondée sur l’utilisation de
+plateformes audio embarquées à faible coût, dont le développement
+s’est considérablement accéléré au cours de la dernière
+décennie. Interconnectées au sein d’un réseau Ethernet, ces
+plateformes constituent un système distribué de traitement numérique
+du signal dont les différents modules fonctionnent de manière
+synchronisée. La récupération de l’horloge audio et la détermination
+des instants de restitution des échantillons, à partir d’informations
+temporelles échangées au moyen du protocole PTP (Precision Time
+Protocol, norme IEEE 1588), permettent d’assurer une synchronisation
+des modules matériels avec une précision inférieure à la
+microseconde. Le système s’appuie également sur un serveur audio
+intégré à une station de travail audionumérique (DAW), ainsi que sur
+un ensemble de protocoles assurant la transmission des flux audio et
+des données de contrôle, et la découverte automatique des dispositifs
+sur le réseau, dans le respect de contraintes temps réel
+strictes. Cette infrastructure distribuée et précisément synchronisée
+permet ainsi l’exécution parallèle d’algorithmes de spatialisation
+sonore.

@@ -1066,6 +1066,45 @@ Keep URL for Dante, Jamulus, etc.;  remove it for all other entries.
 }
 #+end_src
 
+* Résumé de thèse vulgarisé pour le grand public                   :noexport:
+
+No more than 1000 characters each.
+
+** English
+
+Hearing a sound move through space is one of the most convincing
+effects in immersive art and virtual reality. The technology behind
+such effects, however, which uses large arrays of loudspeakers, is
+expensive and out of reach for most artists, researchers and small
+institutions. This thesis asks whether that need necessarily be the
+case. The answer is a system built from a network of inexpensive sound
+processing devices, each of which handles a small part of the work;
+together, they behave like one powerful processor and can be used to
+produce convincing spatial audio installations. Achieving a shared
+sense of time is the most pressing challenge facing the network of
+devices; the integrity of the sonic impression demands that they be
+synchronised to within a millionth of a second. This achieved, the
+result is a modular, scalable way to build rich spatial sound on a
+modest budget.
+
+** Français
+
+Entendre un son se déplacer dans l'espace est l'un des effets les plus
+convaincants de l'art immersif et de la réalité virtuelle. Pourtant,
+la technologie qui le rend possible, fondée sur de vastes réseaux de
+haut-parleurs, est coûteuse et hors de portée de la plupart des
+artistes, des chercheurs et des petites structures. Cette thèse se
+demande s'il doit nécessairement en être ainsi. La réponse est un
+système composé d'un réseau de dispositifs de traitement sonore peu
+coûteux, dont chacun prend en charge une petite partie du travail :
+ensemble, ils se comportent comme un seul processeur puissant et
+permettent de réaliser des installations de spatialisation sonore
+convaincantes. Leur défi majeur est de partager une même référence de
+temps : pour que l'impression sonore soit fidèle, ils doivent être
+synchronisés à un millionième de seconde près. Cette condition
+remplie, on obtient un moyen modulaire et extensible de construire un
+son spatialisé riche, à budget modeste.
+
 * Acknowledgements
 :PROPERTIES:
 :UNNUMBERED: notoc
@@ -1515,7 +1554,7 @@ savefig("./images/gen/audio-signal.png")
 [[file:./images/gen/audio-signal.png]]
 
 Samples undergo format conversion at various stages during processing,
-such as from an integer pulse code modulation (PCM) filetype to a
+such as from an integer pulse code modulation (PCM) file type to a
 stream of floating point audio samples in a digital audio workstation
 (DAW), or from a floating point audio stream in an audio device driver
 to an integer stream to be handled by a hardware codec. For the most
@@ -6661,7 +6700,7 @@ of the pair of dot products to be calculated by the device.
 |           44 |          68.4 |                0.84 |
 
 The results for WFS can be seen in cref:tab:wfs. The Teensy was able
-to perform all processsing required up to and including an algorithm
+to perform all processing required up to and including an algorithm
 running the maximum transmissible forty-four WFS sources, with CPU
 time to spare. The /max. hypotenuse/ column indicates the maximum
 distance describable by the relative positions of virtual/focused and
@@ -7283,11 +7322,17 @@ org-latex-pdf-process: ("latexmk -f -pdf -%latex \
 End:
 
 LocalWords: transduced periphony ambisonics microcontroller datagram
-LocalWords: CITI Inria INSA Emeraude DMA datagrams sonification
+LocalWords: CITI Inria INSA Emeraude DMA datagram datagrams sonification
 LocalWords: waveguide ethernet Ananas HOA WFS periphonic pseudoinverse
 LocalWords: holophonic PTP MikroTik multicast AAP timestamping UDP
 LocalWords: endian spatialisation parallelisable DSP ACN dropdown
 LocalWords: unicast OSC MCU PLL subnet JUCE spatialised APIs toolchains
 LocalWords: Nyquist oversampled preprocessor unbypass ArduinoTeensy
-LocalWords: beamforming Multisensory Periphony
+LocalWords: beamforming Multisensory Periphony inevitabilities
+LocalWords: approachability Wireshark ethertype MTU subpackets vocoded
+LocalWords: NTP stereophony HRTF SuperCollider Genelec sonifications
+LocalWords: backends multicore GPIO DAWs SDKs Bitwig prefilters autodiff
+LocalWords: backpropagated transpile transpiler transpilation ChucK
+LocalWords: matchable backpropagating metaparameters filterbank
+LocalWords: subalgorithms positionable composability
 #+end_example
