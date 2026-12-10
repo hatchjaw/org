@@ -1045,6 +1045,24 @@ Define some colours and some node and line styles.
       \draw [audio, thick] (0,0) -- (1,0); \& \node [legend, font=\scriptsize\itshape] {Logic analyser probe}; \\
     };
   }
+.}
+#+end_src
+
+** Bibliography style
+
+Keep URL for Dante, Jamulus, etc.;  remove it for all other entries.
+
+#+begin_src latex :tangle out/biblatex.cfg
+\AtEveryBibitem{
+  \clearfield{eprint}
+  \ifboolexpr{
+      test {\iffieldequalstr{entrykey}{danteWhat2022}} or
+      test {\iffieldequalstr{entrykey}{fischerCase2015}} or
+      test {\iffieldequalstr{entrykey}{mitterhuberOttosonics2022}} or
+      test {\iffieldequalstr{entrykey}{Multimedia1991}}
+  }
+  {}
+  {\clearfield{url}\clearfield{urldate}\clearfield{urlyear}}
 }
 #+end_src
 
@@ -1658,12 +1676,12 @@ Ethernet, first described in the mid 1970s and named for the
 /luminiferous ether/ through which historically electromagnetic
 radiation was said to propagate\nbsp[cite:@metcalfeEthernet1976], is the
 dominant wired local area network technology, standardised under IEEE
-802.3\nbsp[cite:@IEEE2018] and comprises the data-link layer foundation of
-practically all modern LAN infrastructure. The defining abstraction of
-ethernet is the /frame/, a variable-length packet containing source
-and destination MAC addresses, an EtherType field indicating the
-payload protocol, the payload itself, and a 32-bit cyclic redundancy
-checksum for integrity checking.
+802.3\nbsp[cite:@ieeeIEEE2018] and comprises the data-link layer
+foundation of practically all modern LAN infrastructure. The defining
+abstraction of ethernet is the /frame/, a variable-length packet
+containing source and destination MAC addresses, an EtherType field
+indicating the payload protocol, the payload itself, and a 32-bit
+cyclic redundancy checksum for integrity checking.
 
 Originally, ethernet operated over shared
 media\nbsp[cite:@metcalfeEthernet1976], coaxial cable, and nodes would
@@ -1745,7 +1763,7 @@ bytes\nbsp[cite:@schiavoniAlternatives2013] --- this is the largest number
 representable by the two bytes allocated to the 'Total Length' field
 of the IPv4 header --- however in practice the data link layer imposes
 a basic limit of 1500 bytes on the payload of an ethernet
-frame\nbsp[cite:@IEEE2018].
+frame\nbsp[cite:@ieeeIEEE2018].
 
 ** Audio Over Computer Networks
 
@@ -1834,7 +1852,7 @@ remote musical collaboration, serving as the basis for
 NetJACK\nbsp[cite:@carotNetjack2009], part of the JACK Audio Connection
 Kit (a cross-platform audio host), the audiovisual performance
 streaming platform LOLA\nbsp[cite:@drioliNetworked2013],
-Jamulus\nbsp[cite:@fischerCase2015a],
+Jamulus\nbsp[cite:@fischerCase2015],
 Soundjack\nbsp[cite:@renaudNetworked2007], and other jamming-focused
 platforms, plus more recent entrants, the closed-source but ultimately
 UDP-based networking component of Elk Audio OS\nbsp[cite:@turchetElk2021],
@@ -2923,7 +2941,7 @@ descendants, which we can call ~ProgramComponent1~ and
 cref:lst:teensy-components-program.
 
 #+name: lst:teensy-components-program
-#+caption: An example Teensy program using the ~ProgramComponent~ interface and ~ComponentManager~ class.
+#+caption: An example Teensy program that employs the ~ProgramComponent~ interface and the ~ComponentManager~ class.
 #+begin_src c++
 ProgramComponent1 p1;
 ProgramComponent2 p2;
@@ -6842,22 +6860,22 @@ sufficient to support the highest targeted order, zeroing out higher
 order coefficients for lower order applications, but still including
 them in the computed dot product. Given the experiment described in
 cref:sec:computational-load revealed that at seventh order the
-computation takes only around 13% CPU time, the resulting inefficiency
-at lower orders may be tolerable. Alternatively, different ambisonic
-orders could be represented by their own dedicated Faust algorithms
-and associated PlatformIO environments; this approach, however,
-strikes the author as unwieldy and inelegant. Similarly, the HOA
-control system would need to provide parameters accommodating a number
-of loudspeaker Cartesian coordinates up to some arbitrary maximum;
-this on its own represents a simple modification to the plugin as it
-stands, but creating a user interface supporting a variety of
-predetermined speaker layouts for different ambisonic orders, or
-indeed permitting the user to create custom layouts, would entail no
-inconsiderable programming effort. Finally, as regards HOA, currently
-the plugin requires that it receive transmission-ready ACN-encoded
-audio; the possibility of encoding arbitrary sound sources to ACN
-format via an ambisonics spatialisation interface would be a welcome
-addition.
+computation takes only around 13 % CPU time, the resulting
+inefficiency at lower orders may be tolerable. Alternatively,
+different ambisonic orders could be represented by their own dedicated
+Faust algorithms and associated PlatformIO environments; this
+approach, however, strikes the author as unwieldy and
+inelegant. Similarly, the HOA control system would need to provide
+parameters accommodating a number of loudspeaker Cartesian coordinates
+up to some arbitrary maximum; this on its own represents a simple
+modification to the plugin as it stands, but creating a user interface
+supporting a variety of predetermined speaker layouts for different
+ambisonic orders, or indeed permitting the user to create custom
+layouts, would entail no inconsiderable programming effort. Finally,
+as regards HOA, currently the plugin requires that it receive
+transmission-ready ACN-encoded audio; the possibility of encoding
+arbitrary sound sources to ACN format via an ambisonics spatialisation
+interface would be a welcome addition.
 
 For WFS the situation is somewhat similar --- various extensions and
 generalisations are possible and should ideally be implemented and
