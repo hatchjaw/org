@@ -1,0 +1,15 @@
+#+title: A Sample-Synchronous Distributed Audio System for Spatial and Immersive Applications
+#+author: Thomas Albert Rushton
+#+date:
+#+options: toc:nil num:nil
+#+export_file_name: out/lien
+#+latex_class: article
+#+latex_class_options: [11pt,a4paper]
+#+latex_header: \usepackage[margin=2cm]{geometry}
+#+latex_header: \usepackage{microtype}
+#+latex_header: \pagestyle{empty}
+#+latex_header: \usepackage{ebgaramond-maths}
+#+latex_header: \usepackage{xurl}
+#+latex_header: \hypersetup{colorlinks,urlcolor=black}
+
+Le manuscrit peut être téléchargé ici : [[https://filesender.renater.fr/?s=download&token=c15d33b1-a869-43ab-9955-7ff08c57a1a4]].

@@ -11526,7 +11526,10 @@ Entered on [2026-06-25 jeu. 11:01]
 ** 2026-10 octobre
 *** 2026-10-15 jeudi
 **** Brain dump
-***** TODO Finish thesis
+***** DONE Finish thesis
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-10 jeu. 19:15]
+:END:
 Needs an intro and a conclusion. Maybe a "Programming the Teensy"
 section. 
 ***** DONE Order parts for audio cables
@@ -11979,7 +11982,10 @@ and cite his IS2 paper.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-12-09 mer. 15:45]
 :END:
-***** TODO Polish the bibliography
+***** DONE Polish the bibliography
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-10 jeu. 19:14]
+:END:
 Romain says to remove "Dr" in [123], remove URLs, etc...
 ***** DONE Cover page, Cristina is associate professor
 :LOGBOOK:
@@ -12111,3 +12117,19 @@ teensy_size:    RAM2: variables:83040  free for malloc/new:441248
 #+end_example
 
 Entered on [2026-12-08 mar. 14:25]
+
+*** 2026-12-12 samedi
+
+**** First foray into agentic coding                      :AI:PROGRAMMING:
+I decided to go with [[https://opencode.ai][OpenCode]] as my harness, and [[https://openrouter.ai][openrouter]] for
+breadth of choice of models. =opencode= is available in the JetBrains
+IDEs, in Emacs via [[https://github.com/xenodium/agent-shell][agent-shell]], and of course in the terminal. In
+Emacs use =C-c C-v= to change model and =C-c C-m= to switch mode (between
+/build/ and /plan/, at least for the timebeing).
+
+So far I haven't paid anything; to use frontier models I'd need to buy
+some openrouter credit. I'm not sure where I might need to put my
+openrouter API key... particularly if I want to run agents in
+containers, which, for safety, I'm interested in doing.
+
+Entered on [2026-12-12 sam. 19:19]

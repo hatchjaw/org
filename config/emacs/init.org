@@ -1,23 +1,39 @@
-
 #+title: Emacs Config
 #+property: header-args :tangle ~/.emacs.d/org-init.el
 
-I aim to migrate my existing config, managed with [[https://www.chezmoi.io/][chezmoi]], to this
-file. In the meantime, I tangle it to a file that I then load from
-=init.el=.
+This is the main Emacs config. I tangle it to =~/.emacs.d/org-init.el=,
+which =init.el= loads at startup.
+
+This file is the source of truth for the configuration, with one exception:
+=init.el= has to configure the package archives and run
+=package-initialize= /before/ any =use-package= form can install anything.
+Those few lines stay in =init.el=, which then loads the tangled
+=org-init.el=:
 
 #+begin_src emacs-lisp :tangle no
-;; .emacs.d/init.el
-...
-(load-file "~/.emacs.d/org-init.el")
+;; ~/.emacs.d/init.el
+(setq custom-file (expand-file-name "custom.el" user-emacs-directory))
+(when (file-exists-p custom-file)
+  (load custom-file))
+
+;; `package-initialize' loads package.el, which is where
+;; `package-archives' is defined; in batch it is not bound yet.
+(package-initialize)
+(add-to-list 'package-archives
+             '("gnu" . "https://elpa.gnu.org/packages/"))
+(add-to-list 'package-archives
+             '("melpa-stable" . "https://stable.melpa.org/packages/"))
+(add-to-list 'package-archives
+             '("melpa" . "https://melpa.org/packages/"))
+(setq package-archive-priorities
+      '(("melpa-stable" . 100)
+        ("melpa" . 50)
+        ("gnu" . 10)))
+
+(load-file (expand-file-name "org-init.el" user-emacs-directory))
 #+end_src
 
 For more config, see [[file:early-init.org][early init]].
-
-#+begin_notes
-It's already clear that I'm going to have to devise a better structure
-for this file at some point (see [[*Inspiration][Inspiration]]).
-#+end_notes
 
 * Inspiration
 
@@ -26,25 +42,243 @@ for this file at some point (see [[*Inspiration][Inspiration]]).
 - https://zzamboni.org/post/beautifying-org-mode-in-emacs/
 - https://github.com/SophieBosio/.emacs.d
 
-
 * Lexical binding cookie
 
 #+begin_src emacs-lisp
 ;; -*- lexical-binding: t; -*-
 #+end_src
 
-* Global modes
+* Global behaviour
 
 ** Visual line mode
 
 I work (or aim to) with buffers whose lines aren't so long that they
-need to wrap, so I disable =visual-line-mode=.
+need to wrap, so I disable =visual-line-mode= globally.
 
 #+begin_src emacs-lisp
 (global-visual-line-mode -1)
 #+end_src
 
-* Themes
+** Tabs
+
+I want spaces, not tabs.
+
+#+begin_src emacs-lisp
+(setq-default indent-tabs-mode nil)
+#+end_src
+
+** Line truncation
+
+I'm not a fan of continuation lines; if a line is longer than the
+viewport allows, I'll move the cursor to the right. If necessary, I can
+toggle from truncation to continuation with =C-x x t=.
+
+#+begin_src emacs-lisp
+(setq-default truncate-lines t)
+#+end_src
+
+** Shell
+
+Make sure shell commands run interactively, so profile/config gets
+loaded and thus the correct ~PATH~.
+
+#+begin_src emacs-lisp
+(setq-default shell-command-switch "-ic")
+#+end_src
+
+** Default mode and scratch message
+
+Use Org Mode by default, and give the scratch buffer a helpful message.
+
+#+begin_src emacs-lisp
+(setq-default major-mode 'org-mode)
+(setq-default initial-major-mode 'org-mode)
+#+end_src
+
+#+begin_src emacs-lisp
+(setq-default initial-scratch-message "\
+,#+begin_quote
+This buffer is for notes that are not saved. It is in Org-mode so all
+Org keybindings work. For example, to create a code block, use ~C-c
+C-,~, and select a language. Enter ~C-c C-c~ and the result will be
+inserted below the source block.
+,#+end_quote
+
+")
+#+end_src
+
+** Backups and auto-save
+
+Don't litter my file system with backup files, and keep versioned
+backups.
+
+#+begin_src emacs-lisp
+(setq backup-by-copying t
+      backup-directory-alist `((".*" . ,temporary-file-directory))
+      auto-save-file-name-transforms `((".*" ,temporary-file-directory t))
+      delete-old-versions t
+      kept-new-versions 6
+      kept-old-versions 2
+      version-control t)
+#+end_src
+
+** Encoding
+
+Default to UTF-8.
+
+#+begin_src emacs-lisp
+(set-terminal-coding-system 'utf-8)
+(set-keyboard-coding-system 'utf-8)
+(prefer-coding-system 'utf-8)
+#+end_src
+
+** Confirmations
+
+Ask permission concisely.
+
+#+begin_src emacs-lisp
+(defalias 'yes-or-no-p 'y-or-n-p)
+#+end_src
+
+** Path
+
+Emacs "[[https://www.reddit.com/r/emacs/comments/10tcu73/comment/j7665bx/][inherits the environment from the program that launched it]]",
+so if certain PATH elements are shell-specific (bash, fish, etc.),
+those might not be loaded. There's a
+[[https://github.com/purcell/exec-path-from-shell][package]] for addressing this issue, but for now I'm just going to make
+sure Emacs can find stuff in =~/.local/bin=.
+
+#+begin_src emacs-lisp
+(add-to-list 'exec-path (file-truename "~/.local/bin"))
+#+end_src
+
+Somehow platformio always manages to add itself to the PATH, i.e.
+=exec-path= always seems to contain it. I should try to copy whatever
+approach pio takes, but ten minutes looking around my system for
+~.platformio/penv/bin~ being added to the PATH yielded nothing fruitful.
+There's nothing relevant in =/etc/profile.d=.
+
+** macOS modifiers
+
+These are inert on Linux, but keep them for when I use a Mac.
+
+#+begin_src emacs-lisp
+(when (eq system-type 'darwin)
+  (setq ns-command-modifier 'meta         ; Apple/Command key is Meta
+        ns-alternate-modifier nil         ; Option is the Mac Option key
+        ns-use-mac-modifier-symbols nil)) ; standard Emacs modifier symbols
+#+end_src
+
+* Key bindings
+
+** Ibuffer
+
+Use [[https://www.emacswiki.org/emacs/IbufferMode][Ibuffer]] instead of [[https://www.emacswiki.org/emacs/BufferMenu][BufferMenu]]; the former behaves rather more like
+dired; one can, e.g. =%n [regexp] [ret] t k= to filter on buffers whose
+names match =regexp= (then =g= to reset).
+
+#+begin_src emacs-lisp
+(global-set-key (kbd "C-x C-b") 'ibuffer)
+#+end_src
+
+** Navigation helpers
+
+#+begin_src emacs-lisp
+(defun jump-mark ()
+  (interactive)
+  (set-mark-command (point)))
+
+(defun beginning-of-defun-and-mark ()
+  (interactive)
+  (push-mark (point))
+  (beginning-of-defun))
+
+(defun end-of-defun-and-mark ()
+  (interactive)
+  (push-mark (point))
+  (end-of-defun))
+
+(global-set-key "\^c\^b" 'beginning-of-defun-and-mark)
+(global-set-key "\^c\^e" 'end-of-defun-and-mark)
+(global-set-key "\^c\^j" 'jump-mark)
+(global-set-key [S-f6] 'jump-mark)
+#+end_src
+
+** Go to line
+
+Note that this shadows the =M-g= prefix map (e.g. =M-g M-n= for
+=next-error=), which is how the old config behaved.
+
+#+begin_src emacs-lisp
+(global-set-key "\M-g" 'goto-line)
+#+end_src
+
+* Appearance
+
+** Title bar
+
+No buffer name in the title bar.
+
+#+begin_src emacs-lisp
+(setq-default frame-title-format nil)
+#+end_src
+
+** Frame border
+
+Let's allow the frame to breathe a little bit.
+
+#+begin_src emacs-lisp
+(add-to-list 'default-frame-alist '(internal-border-width . 8))
+#+end_src
+
+** Shush
+
+#+begin_src emacs-lisp
+(setq-default visible-bell t)
+#+end_src
+
+** Fonts
+
+Define default, fixed-pitch and variable-pitch fonts.
+
+#+begin_src emacs-lisp
+(defvar tar/font-height 11
+  "Default font height in pt.")
+(defvar tar/fixed-pitch-font "Iosevka Comfy Motion"
+  "Typeface to use for default and fixed-pitch face attributes.")
+(defvar tar/variable-pitch-font "IBM Plex Sans"
+  "Typeface to use for variable pitch face attribute.")
+
+(defun should-set-font-p (font)
+  "Check if the FONT exists, and whether this is a graphic display"
+  (and (display-graphic-p) (not (null (x-list-fonts font)))))
+
+(when (should-set-font-p tar/fixed-pitch-font)
+  (set-face-attribute 'default nil
+                      :font tar/fixed-pitch-font
+                      :height (* 10 tar/font-height))
+  (set-face-attribute 'fixed-pitch nil
+                      :family tar/fixed-pitch-font))
+
+(when (should-set-font-p tar/variable-pitch-font)
+  (set-face-attribute 'variable-pitch nil
+                      :family tar/variable-pitch-font))
+#+end_src
+
+Make sure comments are always rendered with fixed pitch, even in Org
+mode, where they'd otherwise be variable pitch. Enabling a theme resets
+face attributes, so apply this from =enable-theme-functions= rather than
+once at startup.
+
+#+begin_src emacs-lisp
+(defun tar/fixed-pitch-comments (&rest _)
+  "Render comments in `fixed-pitch', even after a theme is enabled."
+  (set-face-attribute 'font-lock-comment-face nil :inherit 'fixed-pitch))
+
+(add-hook 'enable-theme-functions #'tar/fixed-pitch-comments)
+#+end_src
+
+** Theme
 
 I've used [[https://github.com/nashamri/spacemacs-theme/][spacemacs-theme]] extensively.
 
@@ -72,211 +306,299 @@ I'd also like the option of doom-themes.
 [[https://github.com/larstvei/dot-emacs?tab=readme-ov-file#advice][Reset the theme state]] when switching themes, e.g. with =M-x load-theme=.
 
 #+begin_src emacs-lisp
-(defadvice load-theme
-    (before disable-before-load
-            (theme &optional no-confirm no-enable) activate)
-  (mapc 'disable-theme custom-enabled-themes))
+(defun tar/disable-themes-before-load (&rest _)
+  "Disable all enabled themes before another one is loaded."
+  (mapc #'disable-theme custom-enabled-themes))
+
+(advice-add 'load-theme :before #'tar/disable-themes-before-load)
 #+end_src
 
-** TODO Make this work with Org Mode fixed-pitch face attributes
-
-Said face attributes are overridden by a new theme when it loads.
-
-* Emacs Itself
+** Mode line
 
 #+begin_src emacs-lisp
-(use-package emacs
+(use-package smart-mode-line
+  :ensure t
+  :config
+  (setq sml/theme 'respectful)
+  (sml/setup))
+#+end_src
+
+** Chosen theme
+
+Load my chosen theme last, because =sml/setup= above loads its own theme
+and the advice on =load-theme= above disables whatever was active.
+
+#+begin_src emacs-lisp
+(load-theme 'spacemacs-dark t)
+#+end_src
+
+** Explicit UI defaults
+
+These mostly restate Emacs defaults, but I keep them to document intent.
+
+#+begin_src emacs-lisp
+(global-font-lock-mode t)
+(line-number-mode t)
+(column-number-mode t)
+(show-paren-mode t)
+(transient-mark-mode t)
+(display-time-mode -1)
+(global-display-line-numbers-mode -1)
+(electric-pair-mode -1)
+#+end_src
+
+* Editing
+
+** Dired
+
+#+begin_src emacs-lisp
+(use-package dired
   :ensure nil
-  :init
+  :commands (dired)
+  :config
+  (setq dired-auto-revert-buffer #'dired-directory-changed-p) ; also see `dired-do-revert-buffer'
+  (setq dired-make-directory-clickable t) ; Emacs 29.1
+  (setq dired-free-space nil) ; Emacs 29.1
+  (setq dired-mouse-drag-files t) ; Emacs 29.1
+
+  (add-hook 'dired-mode-hook #'dired-hide-details-mode)
+  (add-hook 'dired-mode-hook #'hl-line-mode)
+
+  ;; In Emacs 29 there's a binding for `repeat-mode' which lets you
+  ;; repeat C-x C-j just by following it up with j.  For me, this is a
+  ;; problem as j calls `dired-goto-file'...
+  (define-key dired-jump-map (kbd "j") nil))
 #+end_src
 
-** Default mode & scratch message
+** Undo
 
-Use Org Mode by default.
+[[https://elpa.gnu.org/packages/undo-tree.html][Undo tree]]. TODO: switch to [[https://github.com/casouri/vundo][vundo]].
 
 #+begin_src emacs-lisp
- (setq-default major-mode 'org-mode)
- (setq-default initial-major-mode 'org-mode)
+(use-package undo-tree
+  :ensure t
+  :config
+  ;; Store undo-tree files somewhere out of the way.
+  (setq undo-tree-history-directory-alist '(("." . "~/.emacs.d/undo-tree")))
+  ;; Show timestamps in undo-tree.
+  (setq undo-tree-visualizer-timestamps t))
 #+end_src
 
-A cheery, informative message for the scratch buffer.
-
 #+begin_src emacs-lisp
-  (setq-default initial-scratch-message "\
-,#+begin_quote
-This buffer is for notes that are not saved. It is in Org-mode so all
-Org keybindings work. For example, to create a code block, use ~C-c
-C-,~, and select a language. Enter ~C-c C-c~ and the result will be
-inserted below the source block.
-,#+end_quote
-
-")
+(global-undo-tree-mode)
 #+end_src
 
-** Line truncation
-
-I'm not a fan of continuation lines; if a line is longer than the
-viewport allows, I'll move the cursor to the right.
+** Snippets
 
 #+begin_src emacs-lisp
-  (setq-default truncate-lines t)
+(use-package yasnippet
+  :ensure t
+  :config
+  (add-to-list 'yas-snippet-dirs "~/org/snippets")
+  (yas-reload-all)
+  (add-hook 'org-mode-hook #'yas-minor-mode))
 #+end_src
 
-If necessary, I can toggle from truncation to continuation with =C-x x
-t=.
+** Filling
 
-** Shell
-
-Make sure shell commands run interactively, so profile/config gets
-loaded and thus the correct ~PATH~.
+Auto-fill prose buffers. Auto Fill mode breaks lines automatically at
+the appropriate places whenever lines get longer than the desired
+width.
 
 #+begin_src emacs-lisp
-    (setq-default shell-command-switch "-ic")
+(defun auto-fill-mode-on () (auto-fill-mode 1))
+(add-hook 'text-mode-hook #'auto-fill-mode-on)
+(add-hook 'latex-mode-hook #'auto-fill-mode-on)
+(add-hook 'tex-mode-hook #'auto-fill-mode-on)
+(add-hook 'org-mode-hook #'auto-fill-mode-on)
+(add-hook 'emacs-lisp-mode-hook #'auto-fill-mode-on)
 #+end_src
 
-** Key bindings
+** Spelling
 
-*** Ibuffer
-
-Use [[https://www.emacswiki.org/emacs/IbufferMode][Ibuffer]] instead of [[https://www.emacswiki.org/emacs/BufferMenu][BufferMenu]]; the former behaves rather more like
-dired; one can, e.g. =%n [regexp] [ret] t k= to filter on buffers
-whose names match =regexp= (then =g= to reset).
+Use a British English dictionary by default, and make spelling errors
+visually prominent.
 
 #+begin_src emacs-lisp
-  (global-set-key (kbd "C-x C-b") 'ibuffer)
-#+end_src
-
-** Path
-
-Emacs "[[https://www.reddit.com/r/emacs/comments/10tcu73/comment/j7665bx/][inherits the environment from the program that launched it]]",
-so if certain PATH elements are shell-specific (bash, fish, etc.),
-those might not be loaded. I.e. launching Emacs from Alacritty (fish)
-=exec-path= yields
-
-| ~/.pyenv/plugins/pyenv-virtualenv/shims | ~/.pyenv/shims | ~/.nix-profile/bin | /nix/var/nix/profiles/default/bin | /usr/local/bin | /usr/bin | /usr/bin/site_perl | /usr/bin/vendor_perl | /usr/bin/core_perl | /usr/local/sbin | /var/lib/flatpak/exports/bin | ~/.local/bin | /usr/lib/jvm/default/bin | ~/.platformio/penv/bin | /usr/lib/emacs/30.1/x86_64-pc-linux-gnu |
-
-which includes =~/.local/bin=, as desired/expected. Launching from
-GNOME's Activites/Overview, instead:
-
-| ~/.platformio/penv/bin | /usr/local/bin | /usr/bin | /usr/bin/site_perl | /usr/bin/vendor_perl | /usr/bin/core_perl | /usr/lib/emacs/30.1/x86_64-pc-linux-gnu |
-
-There's a [[https://github.com/purcell/exec-path-from-shell][package]] for addressing this issue, but for now I'm just
-going to make sure Emacs can find stuff in =~/.local/bin=.
-
-#+begin_src emacs-lisp
-  (add-to-list 'exec-path (file-truename "~/.local/bin"))
-#+end_src
-
-*** Addendum
-
-Somehow platformio always manages to add itself to the PATH,
-i.e. =exec-path= always seems to contain it. I should try to copy
-whatever approach pio takes, but ten minutes looking around my system
-for ~.platformio/penv/bin~ being added to the PATH yielded nothing
-fruitful. There's nothing relevant in =/etc/profile.d=.
-
-** Aesthetics
-
-*** Title Bar
-
-No buffer name in the title bar:
-
-#+begin_src emacs-lisp
-  (setq-default frame-title-format nil)
-#+end_src
-
-*** Frame Border
-
-Let's allow the frame to breathe a little bit.
-
-#+begin_src emacs-lisp
-  (add-to-list 'default-frame-alist '(internal-border-width . 8))
-#+end_src
-
-*** Fonts
-
-Define default, fixed-pitch and variable-pitch fonts.
-
-#+begin_src emacs-lisp
-  (defvar tar/font-height 11
-    "Default font height in pt.")
-  (defvar tar/fixed-pitch-font "Iosevka Comfy Motion"
-    "Typeface to use for default and fixed-pitch face attributes.")
-  (defvar tar/variable-pitch-font "IBM Plex Sans"
-    "Typeface to use for variable pitch face attribute.")
-
-  (defun should-set-font-p (font)
-    "Check if the FONT exists, and whether this is a graphic display"
-    (and (display-graphic-p) (not (null (x-list-fonts font)))))
-
-  (when (should-set-font-p tar/fixed-pitch-font)
-    (set-face-attribute 'default nil
-                        :font tar/fixed-pitch-font
-                        :height (* 10 tar/font-height))
-    (set-face-attribute 'fixed-pitch nil
-                        :family tar/fixed-pitch-font))
-
-  (when (should-set-font-p tar/variable-pitch-font)
-    (set-face-attribute 'variable-pitch nil
-                        :family tar/variable-pitch-font))
-#+end_src
-
-Make sure comments are always rendered with fixed pitch, even in Org
-mode, where they'd otherwise be variable pitch.
-
-#+begin_src emacs-lisp
-  (set-face-attribute 'font-lock-comment-face nil :inherit 'fixed-pitch)
-#+end_src
-
-*** Theme
-
-Load my chosen theme.
-
-#+begin_src emacs-lisp
-  (load-theme 'spacemacs-dark
-              t)
-#+end_src
-
-*** Shush
-
-#+begin_src emacs-lisp
-  (setq-default visible-bell t)
+(use-package flyspell
+  :ensure nil
+  :config
+  (setq ispell-dictionary "en_GB")
+  (set-face-attribute 'flyspell-incorrect nil :inverse-video t))
 #+end_src
 
 ** Completion
 
-As advised in [[https://github.com/minad/corfu?tab=readme-ov-file#configuration][corfu's suggested config]]:
+*** Minibuffer
 
-Indent /and/ complete with =TAB=.
+[[https://github.com/minad/vertico][Vertico]] applies a vertical layout to the minibuffer and pops the
+minibuffer early.
 
 #+begin_src emacs-lisp
+(use-package vertico
+  :ensure t
+  :config
+  (setq vertico-cycle t)
+  (setq vertico-resize nil)
+  (vertico-mode 1)
+  ;; This works with `file-name-shadow-mode' enabled.  When you are in
+  ;; a sub-directory and use, say, `find-file' to go to your home '~/'
+  ;; or root '/' directory, Vertico will clear the old path to keep
+  ;; only your current input.
+  (add-hook 'rfn-eshadow-update-overlay-hook #'vertico-directory-tidy))
+#+end_src
+
+[[https://github.com/minad/marginalia][Marginalia]] provides annotations next to completion candidates.
+
+#+begin_src emacs-lisp
+(use-package marginalia
+  :ensure t
+  :config
+  (marginalia-mode 1))
+#+end_src
+
+When you first call =find-file= (=C-x C-f= by default), you do not need to
+clear the existing file path before adding the new one. Just start typing
+the whole path and Emacs will "shadow" the current one.
+
+#+begin_src emacs-lisp
+(file-name-shadow-mode 1)
+#+end_src
+
+[[https://github.com/minad/orderless][Orderless]]: use out-of-order pattern matching. *So* useful.
+
+#+begin_src emacs-lisp
+(use-package orderless
+  :ensure t
+  :config
+  (setq completion-styles '(orderless basic)))
+#+end_src
+
+[[https://github.com/minad/consult][Consult]] provides lots of commands that are enhanced variants of basic,
+built-in functionality. One of the headline features is its preview
+facility, where it shows in another Emacs window the context of what is
+currently matched in the minibuffer.
+
+#+begin_src emacs-lisp
+(use-package consult
+  :ensure t
+  :bind (;; Recursive grep
+         ("M-s M-g" . consult-grep)
+         ;; Search for files names recursively
+         ("M-s M-f" . consult-find)
+         ;; Search through the outline (headings) of the file
+         ("M-s M-o" . consult-outline)
+         ;; Search the current buffer
+         ("M-s M-l" . consult-line)
+         ;; Switch to another buffer, or bookmarked file, or recently
+         ;; opened file.
+         ("M-s M-b" . consult-buffer)
+         ;; Jump to an Org heading. Like consult-outline, but Org-ier.
+         ("M-s M-h" . consult-org-heading)
+         ;; Jump to an Org agenda heading.
+         ("M-s M-a" . consult-org-agenda)))
+#+end_src
+
+Target the thing or text at point and select an action to perform on it.
+Use =embark-act= while over something to find relevant commands.
+
+When inside the minibuffer, =embark= can collect/export the contents to a
+fully fledged Emacs buffer. =embark-collect= retains the original
+behaviour of the minibuffer; =embark-export= reads the metadata to figure
+out what category this is and places the candidates in a buffer whose
+major mode is specialised for that type of content.
+
+#+begin_src emacs-lisp
+(use-package embark
+  :ensure t
+  :bind (("C-." . embark-act)
+         :map minibuffer-local-map
+         ("C-c C-c" . embark-collect)
+         ("C-c C-e" . embark-export)))
+#+end_src
+
+#+begin_src emacs-lisp
+(use-package embark-consult
+  :ensure t)
+#+end_src
+
+*** In-buffer
+
+As advised in [[https://github.com/minad/corfu?tab=readme-ov-file#configuration][corfu's suggested config]]: indent /and/ complete with
+=TAB=; disable Ispell completion; hide commands in =M-x= which do not
+apply to the current mode.
+
+#+begin_src emacs-lisp
+(setopt tab-always-indent 'complete)
+(setopt text-mode-ispell-word-completion nil)
+(setopt read-extended-command-predicate #'command-completion-default-include-p)
+#+end_src
+
+Let's give =corfu= a go.
+
+#+begin_src emacs-lisp
+(use-package corfu
+  :ensure t
+  :init
+  (global-corfu-mode)
+  (corfu-history-mode)
+  (corfu-popupinfo-mode)
   :custom
-  (tab-always-indent 'complete)
+  (corfu-popupinfo-delay '(1.0 . 0.5)))
 #+end_src
 
-Disable Ispell completion.
+*** Icons
 
 #+begin_src emacs-lisp
-  (text-mode-ispell-word-completion nil)
+(use-package nerd-icons
+  :ensure t)
 #+end_src
 
-Hide commands in M-x which do not apply to the current mode.
-
 #+begin_src emacs-lisp
-  (read-extended-command-predicate #'command-completion-default-include-p)
+(use-package nerd-icons-completion
+  :ensure t
+  :after marginalia
+  :config
+  (nerd-icons-completion-marginalia-setup)
+  (nerd-icons-completion-mode 1))
 #+end_src
 
-** Emacs done
+#+begin_src emacs-lisp
+(use-package nerd-icons-dired
+  :ensure t
+  :hook
+  (dired-mode . nerd-icons-dired-mode))
+#+end_src
 
 #+begin_src emacs-lisp
-)
+(use-package nerd-icons-corfu
+  :ensure t
+  :if (display-graphic-p)
+  :after corfu
+  :config
+  (add-to-list 'corfu-margin-formatters #'nerd-icons-corfu-formatter))
+#+end_src
+
+** Window switching
+
+As an alternative to the less-than-ideal =C-x o=, let's try the
+[[https://github.com/abo-abo/ace-window][=ace-window=]] package.
+
+#+begin_src emacs-lisp
+(use-package ace-window
+  :ensure t
+  :config
+  (global-set-key (kbd "M-o") 'ace-window)
+  (setq aw-dispatch-always t))
 #+end_src
 
 * Writing
 
 ** Olivetti
 
-[[https://github.com/rnkn/olivetti][This minor mode]] centers text.
+[[https://github.com/rnkn/olivetti][This minor mode]] centers text. Use /fringes/ to balance the text body (as
+opposed to margins). Automatically switch it on for Org, Markdown, and
+help buffers.
 
 #+begin_src emacs-lisp
 (use-package olivetti
@@ -284,373 +606,251 @@ Hide commands in M-x which do not apply to the current mode.
   :defer t
   :bind
   ("C-c o" . olivetti-mode)
-#+end_src
-
-Use /fringes/ to balance the text body (as opposed to margins).
-
-#+begin_src emacs-lisp
-  :config
-  (setq olivetti-style t)
-#+end_src
-
-Automatically switch to olivetti mode for Org and Markdown.
-
-#+begin_src emacs-lisp
   :hook
   (org-mode . olivetti-mode)
   (markdown-mode . olivetti-mode)
   (help-mode . olivetti-mode)
-#+end_src
-
-And we're done.
-
-#+begin_src emacs-lisp
-)
-#+end_src
-
-* Spelling
-
-#+begin_src emacs-lisp
-(use-package flyspell
-  :ensure nil
   :config
+  (setq olivetti-style t))
 #+end_src
 
-** Dictionary
-
-Use a British English dictionary by default.
+** Org Mode
 
 #+begin_src emacs-lisp
-  (setq ispell-dictionary "en_GB")
+(require 'org)
 #+end_src
 
-** Error appearance
+*** General options
 
-Improve the visual prominence of spelling errors.
+**** Folding
+
+I like to show headings and subheadings by default; this can be
+overridden with, e.g., ~#+startup: nofold~. I also hide the leading stars
+and replace the usual ellipsis for folded content.
 
 #+begin_src emacs-lisp
-  (set-face-attribute 'flyspell-incorrect nil :inverse-video t)
+(setq org-startup-folded 'content)
+(setq org-hide-leading-stars t)
+(setq org-ellipsis "   ⬎")
 #+end_src
 
-** Spelling done
+**** Directory and source blocks
 
 #+begin_src emacs-lisp
-)
+(setq org-directory "~/org/")
+(setq org-src-fontify-natively t)   ; colour source blocks
+(setq org-src-tab-acts-natively t)  ; completion in source blocks
+(setq org-src-preserve-indentation t)
 #+end_src
 
-* vterm
-
-I only really need [[https://github.com/akermu/emacs-libvterm][this]] for =julia-vterm=, but it's a nice terminal
-emulator nonetheless. =shell-command= and =async-shell-command= tend
-to be better bets for general terminal commands.
+**** Entities and sub/superscripts
 
 #+begin_src emacs-lisp
-(use-package vterm
-  :ensure t)
-  ;; :load-path "~/.emacs.d/packages/emacs-libvterm")
+(setq org-pretty-entities t)
+(setq org-export-with-sub-superscripts '{})
+(setq org-use-sub-superscripts '{})
+(setq org-export-with-smart-quotes t)
 #+end_src
 
-NB. at some point I resorted to installing this manually (see [[*Julia PATH][below]]),
-but later changed my view.
+**** Images
 
-* Julia
-
-I've used Julia for some data-wrangling (see, e.g., [[file:~/org/papers/smc-2025/smc-2025.org][SMC '25]]). It can
-be a bit of a nuisance to work with (though that's largely down to 
-vterm issues described [[*Julia PATH][below]]). I should really be managing my Julia
-versions per-project with Nix or equivalent.
+"When set to nil, try to get the width from an =#+ATTR.*= keyword and
+fall back on the original width or =org-image-max-width= if none is
+found."
 
 #+begin_src emacs-lisp
-(use-package julia-mode
-  :ensure t)
+(setq org-image-actual-width nil)
 #+end_src
 
-** vterm-based major mode
+**** LaTeX previews and packages
 
-This provides a better experience (in Org Mode (in theory)) than plain
-=julia-mode=.
+The default preview scale is too large for my current choice of variable
+pitch font, so use 1.3. I also add a few packages that I use regularly to
+the default LaTeX header, and suppress the warnings buffer when LaTeX
+export throws a wobbler.
 
 #+begin_src emacs-lisp
-(use-package julia-vterm
-  :ensure t
-  :pin melpa
-  :hook
-  (julia-mode-hook . julia-vterm-mode)
-  :config
+(setq org-format-latex-options
+      (plist-put org-format-latex-options :scale 1.3))
+(setq org-preview-latex-default-process 'imagemagick)
+(setq org-highlight-latex-and-related '(native))
+
+(add-to-list 'org-latex-default-packages-alist '("" "stmaryrd" t))
+(add-to-list 'org-latex-default-packages-alist '("" "mathtools" t))
+(add-to-list 'org-latex-default-packages-alist '("" "siunitx" t))
+(add-to-list 'org-latex-default-packages-alist '("" "tikz" t))
+(add-to-list 'warning-suppress-types '(ox-latex))
 #+end_src
 
-*** Julia PATH
+*** Typography
 
-I kept seeing the following in the messages buffer:
-
-#+begin_example
-error in process filter: Process vterm not running: exited abnormally with code 127
-#+end_example
-
-I tried reinstalling =libvterm= and forcing Emacs to reinstall the
-=vterm= package; turns out there's another system package,
-=emacs-libvterm-git= (AUR), that doesn't appear to be reliable any
-longer.
-
-In the end I resorted to installing =emacs-libvterm= [[https://github.com/akermu/emacs-libvterm?tab=readme-ov-file#manual-installation][manually]]... but I
-decided this wasn't the problem after all. Latest theory: vterm is
-fine, but for some reason =julia= isn't in the =PATH= when =julia-vterm=
-attempts to use it. I think this, finally, is the solution:
+Use a variable pitch font by default, and allow lines to wrap.
 
 #+begin_src emacs-lisp
-  (setq-default julia-vterm-repl-program
-                (file-truename "~/.local/bin/julia")))
+(add-hook 'org-mode-hook #'variable-pitch-mode)
+(add-hook 'org-mode-hook #'visual-line-mode t)
 #+end_src
 
-** Org Babel support
-
-Closely related to =julia-vterm=, this adds the kind of Org Babel
-source block support that one would hope for.
-
-Repo: [[https://github.com/shg/ob-julia-vterm.el]]
+Don't show emphasis markers; these can always be revealed with =C-c e=.
 
 #+begin_src emacs-lisp
-(use-package ob-julia-vterm
-  :ensure t
-  :pin melpa
-  :after julia-vterm
-  :config
-  (defalias 'org-babel-execute:julia
-    'org-babel-execute:julia-vterm)
-  (defalias 'org-babel-variable-assignments:julia
-    'org-babel-variable-assignments:julia-vterm))
+(setq org-hide-emphasis-markers t)
 #+end_src
-
-* Faust
-** Org Babel support
-
-This is a (rudimentary) package that I wrote myself, and it's not on
-MELPA (with good reason) so a manual load is necessary.
-
-#+begin_src emacs-lisp
-(use-package ob-faust
-  :load-path "~/.emacs.d/packages/ob-faust")
-#+end_src
-
-* Org Mode
-
-#+begin_src emacs-lisp
-(use-package org
-  :ensure nil
-  :config
-#+end_src
-
-** General options
-
-*** Folding
-
-I like to show headings and subheadings by default; this can be overridden with,
-e.g., ~#+startup: nofold~.
-
-#+begin_src emacs-lisp
-  (setq org-startup-folded 'content)
-#+end_src
-
-Replace the usual ellipsis for folded content
-
-#+begin_src emacs-lisp
-  (setq org-ellipsis "   ⬎")
-#+end_src
-
-** Typography
-
-*** Default font
-
-Use a variable pitch font by default.
-
-#+begin_src emacs-lisp
-  (add-hook 'org-mode-hook 'variable-pitch-mode)
-#+end_src
-
-*** Allow lines to wrap
-
-#+begin_src emacs-lisp
-  (add-hook 'org-mode-hook 'visual-line-mode t)
-#+end_src
-
-*** Don't show emphasis markers
-
-These can always be revealed with =C-c e=.
-
-#+begin_src emacs-lisp
-  (setq org-hide-emphasis-markers t)
-#+end_src
-
-*** Fixed pitch font
 
 Use fixed pitch for a variety of Org Mode elements.
 
 #+begin_src emacs-lisp :results none
-  (set-face-attribute 'org-block nil
-                      :foreground nil
-                      :inherit 'fixed-pitch)
-  (set-face-attribute 'org-table nil
-                      :inherit 'fixed-pitch)
-  (set-face-attribute 'org-formula nil
-                      :inherit 'fixed-pitch)
-  (set-face-attribute 'org-code nil
-                      :inherit '(shadow fixed-pitch))
-  (set-face-attribute 'org-verbatim nil
-                      :inherit '(shadow fixed-pitch))
-  (set-face-attribute 'org-special-keyword nil
-                      :inherit '(font-lock-comment-face fixed-pitch))
-  (set-face-attribute 'org-meta-line nil
-                      :inherit '(font-lock-comment-face fixed-pitch))
-  (set-face-attribute 'org-block-begin-line nil
-                      :inherit 'fixed-pitch)
-  (set-face-attribute 'org-block-end-line nil
-                      :inherit 'org-block-begin-line)
-  (set-face-attribute 'org-checkbox nil
-                      :inherit 'fixed-pitch)
-  (set-face-attribute 'org-drawer nil
-                      :inherit 'fixed-pitch)
-  (set-face-attribute 'org-property-value nil
-                      :inherit 'fixed-pitch)
-  (set-face-attribute 'org-document-info-keyword nil
-                      :inherit '(shadow fixed-pitch))
-  (set-face-attribute 'org-tag nil
-                      :inherit '(shadow fixed-pitch)
-                      :weight 'bold
-                      :height 1.0)
+(set-face-attribute 'org-block nil
+                    :inherit 'fixed-pitch)
+(set-face-attribute 'org-table nil
+                    :inherit 'fixed-pitch)
+(set-face-attribute 'org-formula nil
+                    :inherit 'fixed-pitch)
+(set-face-attribute 'org-code nil
+                    :inherit '(shadow fixed-pitch))
+(set-face-attribute 'org-verbatim nil
+                    :inherit '(shadow fixed-pitch))
+(set-face-attribute 'org-special-keyword nil
+                    :inherit '(font-lock-comment-face fixed-pitch))
+(set-face-attribute 'org-meta-line nil
+                    :inherit '(font-lock-comment-face fixed-pitch))
+(set-face-attribute 'org-block-begin-line nil
+                    :inherit 'fixed-pitch)
+(set-face-attribute 'org-block-end-line nil
+                    :inherit 'org-block-begin-line)
+(set-face-attribute 'org-checkbox nil
+                    :inherit 'fixed-pitch)
+(set-face-attribute 'org-drawer nil
+                    :inherit 'fixed-pitch)
+(set-face-attribute 'org-property-value nil
+                    :inherit 'fixed-pitch)
+(set-face-attribute 'org-document-info-keyword nil
+                    :inherit '(shadow fixed-pitch))
+(set-face-attribute 'org-tag nil
+                    :inherit '(shadow fixed-pitch)
+                    :weight 'bold
+                    :height 1.0)
 #+end_src
 
-*** LaTeX previews
+*** Structure templates
 
-The default scale (1.5) is too large for my current choice of variable
-pitch font, so:
+Enable the =tempo= module, so I can use, e.g., ~<f [TAB]~ to insert a Faust
+source block. It might be better in the long run to move these to
+=yasnippet=.
 
 #+begin_src emacs-lisp
-  (setq org-format-latex-options
-        (plist-put org-format-latex-options :scale 1.3))
+(add-to-list 'org-modules 'org-tempo t)
 #+end_src
 
-** Structure templates
-
-*** Tempo module
-
-This means I can use, e.g., ~<f [TAB]~ to insert a Faust source block.
+Make sure that any additions to the structure template list aren't added
+again if reloading config.
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-modules 'org-tempo t)
+(custom-reevaluate-setting 'org-structure-template-alist)
 #+end_src
 
-It might be better in the long run to move these to =yasnippet=.
-
-*** Reset
-
-Make sure that any additions to the structure template list aren't
-added again if reloading config.
+**** Shell
 
 #+begin_src emacs-lisp
-  (custom-reevaluate-setting 'org-structure-template-alist)
+(add-to-list 'org-structure-template-alist
+             '("b" . "src shell :results output :exports both"))
+(add-to-list 'org-structure-template-alist
+             '("B" . "src shell :noeval"))
 #+end_src
 
-*** Shell
-
-#+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist
-               '("b" . "src shell :results output :exports both"))
-  (add-to-list 'org-structure-template-alist
-               '("B" . "src shell :noeval"))
-#+end_src
-
-*** R
+**** R
 
 Feels like I'm very unlikely to use these...
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist
-               '("r" . "src R :results output :session *R* :exports both"))
-  (add-to-list 'org-structure-template-alist
-               '("R" . "src R :results output graphics :file (org-babel-temp-file \"figure\" \".png\") :exports both :width 600 :height 400 :session *R*"))
-  (add-to-list 'org-structure-template-alist
-               '("RR" . "src R :results output graphics :file  (org-babel-temp-file (concat (file-name-directory (or load-file-name buffer-file-name)) \"figure-\") \".png\") :exports both :width 600 :height 400 :session *R*"))
+(add-to-list 'org-structure-template-alist
+             '("r" . "src R :results output :session *R* :exports both"))
+(add-to-list 'org-structure-template-alist
+             '("R" . "src R :results output graphics :file (org-babel-temp-file \"figure\" \".png\") :exports both :width 600 :height 400 :session *R*"))
+(add-to-list 'org-structure-template-alist
+             '("RR" . "src R :results output graphics :file  (org-babel-temp-file (concat (file-name-directory (or load-file-name buffer-file-name)) \"figure-\") \".png\") :exports both :width 600 :height 400 :session *R*"))
 #+end_src
 
-*** Python
+**** Python
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist
-               '("p" . "src python :results output :exports both"))
-  (add-to-list 'org-structure-template-alist
-               '("P" . "src python :results output :session :exports both"))
-  (add-to-list 'org-structure-template-alist
-               '("PP" . "src python :results file :session :var matplot_lib_filename=(org-babel-temp-file \"figure\" \".png\") :exports both
-  import matplotlib.pyplot as plt
+(add-to-list 'org-structure-template-alist
+             '("p" . "src python :results output :exports both"))
+(add-to-list 'org-structure-template-alist
+             '("P" . "src python :results output :session :exports both"))
+(add-to-list 'org-structure-template-alist
+             '("PP" . "src python :results file :session :var matplot_lib_filename=(org-babel-temp-file \"figure\" \".png\") :exports both
+import matplotlib.pyplot as plt
 
-  import numpy
-  x=numpy.linspace(-15,15)
-  plt.figure(figsize=(10,5))
-  plt.plot(x,numpy.cos(x)/x)
-  plt.tight_layout()
+import numpy
+x=numpy.linspace(-15,15)
+plt.figure(figsize=(10,5))
+plt.plot(x,numpy.cos(x)/x)
+plt.tight_layout()
 
-  plt.savefig(matplot_lib_filename)
-  matplot_lib_filename"))
+plt.savefig(matplot_lib_filename)
+matplot_lib_filename"))
 #+end_src
 
-*** Emacs Lisp
+**** Emacs Lisp
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist
-               '("m" . "src emacs-lisp"))
+(add-to-list 'org-structure-template-alist
+             '("m" . "src emacs-lisp"))
 #+end_src
 
-*** Graphviz
+**** Graphviz
 
 Do I really need this one? [[https://graphviz.org/gallery/][Graphviz]] is ghastly.
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist
-               '("g" . "src dot :results output graphics :file \"/tmp/graph.pdf\" :exports both
-  digraph G  {
-  node [color=black,fillcolor=white,shape=rectangle,style=filled,fontname=\"Helvetica\"];
-  A[label=\"A\"]
-  B[label=\"B\"]
-  A->B
-  }"))
+(add-to-list 'org-structure-template-alist
+             '("g" . "src dot :results output graphics :file \"/tmp/graph.pdf\" :exports both
+digraph G  {
+node [color=black,fillcolor=white,shape=rectangle,style=filled,fontname=\"Helvetica\"];
+A[label=\"A\"]
+B[label=\"B\"]
+A->B
+}"))
 #+end_src
 
-*** Faust
+**** Faust
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist
-               '("f" . "src faust"))
-  (add-to-list 'org-structure-template-alist
-               '("fh" . "src faust :results html :exports both :tab svg :sizes 0,100"))
-  (add-to-list 'org-structure-template-alist
-               '("fs" . "src faust :results file svg :file process.svg :exports both"))
+(add-to-list 'org-structure-template-alist
+             '("f" . "src faust"))
+(add-to-list 'org-structure-template-alist
+             '("fh" . "src faust :results html :exports both :tab svg :sizes 0,100"))
+(add-to-list 'org-structure-template-alist
+             '("fs" . "src faust :results file svg :file process.svg :exports both"))
 #+end_src
 
 I really need to do something at some point (in =ob-faust=) about that
 whole ~file svg~ situation.
 
-*** Julia
+**** Julia
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist
-               '("j" . "src julia"))
-  (add-to-list 'org-structure-template-alist
-               '("J" . "src julia :session :results output"))
-  (add-to-list 'org-structure-template-alist
-               '("JJ" . "src julia :session :results file graphics :file plot.png :output-dir figs"))
+(add-to-list 'org-structure-template-alist
+             '("j" . "src julia"))
+(add-to-list 'org-structure-template-alist
+             '("J" . "src julia :session :results output"))
+(add-to-list 'org-structure-template-alist
+             '("JJ" . "src julia :session :results file graphics :file plot.png :output-dir figs"))
 #+end_src
 
-*** typst
+**** Typst
 
 #+begin_src emacs-lisp
-  (add-to-list 'org-structure-template-alist '("t" . "src typst"))
-  (add-to-list 'org-structure-template-alist '("T" . "export typst"))
+(add-to-list 'org-structure-template-alist '("t" . "src typst"))
+(add-to-list 'org-structure-template-alist '("T" . "export typst"))
 #+end_src
 
-** Org Babel
-*** Evaluation
+*** Babel
 
-Don't ask for confirmation all the time
+**** Evaluation
+
+Don't ask for confirmation all the time.
 
 Might be worth bearing in mind that, according to my old config:
 
@@ -663,53 +863,173 @@ time you export.
 ~no-export~ should work too. Info [[https://orgmode.org/manual/Evaluating-Code-Blocks.html][here]].
 
 #+begin_src emacs-lisp
-  (setq org-confirm-babel-evaluate nil)
+(setq org-confirm-babel-evaluate nil)
 #+end_src
 
-*** Load languages
+**** Faust Babel support
+
+This is a (rudimentary) package that I wrote myself, and it's not on
+MELPA (with good reason), so a manual load is necessary. Because it is
+not on =load-path= after =package-initialize=, it has to be declared
+before the language list below, which loads every =ob-*= feature it
+mentions. The Faust major mode itself is covered in
+[[*Faust][its own section]].
+
+#+begin_src emacs-lisp
+(use-package ob-faust
+  :load-path "~/.emacs.d/packages/ob-faust")
+#+end_src
+
+**** Load languages
 
 This might be nicer with ~(add-to-list 'org-babel-load-languages
 '([language] . t))~.
 
 #+begin_src emacs-lisp
-  (org-babel-do-load-languages
-   'org-babel-load-languages
-   '(
-     (emacs-lisp . t)
-     (shell . t)
-     (python . t)
-     (julia-vterm . t)
-     (R . t)
-     (ruby . t)
-     (ocaml . t)
-     (ditaa . t)
-     (dot . t)
-     (octave . t)
-     (sqlite . t)
-     (perl . t)
-     (screen . t)
-     (plantuml . t)
-     (lilypond . t)
-     (org . t)
-     (makefile . t)
-     (latex . t)
-     (faust . t)
-     (js . t)
-     (css . t)
-     (rust . t)
-     ;; (typst-ts . t) doesn't exist!
-     ))
+(org-babel-do-load-languages
+ 'org-babel-load-languages
+ '(
+   (emacs-lisp . t)
+   (shell . t)
+   (python . t)
+   (julia-vterm . t)
+   (R . t)
+   (ruby . t)
+   (ocaml . t)
+   (ditaa . t)
+   (dot . t)
+   (octave . t)
+   (sqlite . t)
+   (perl . t)
+   (screen . t)
+   (plantuml . t)
+   (lilypond . t)
+   (org . t)
+   (makefile . t)
+   (latex . t)
+   (faust . t)
+   (js . t)
+   (css . t)
+   (rust . t)
+   ;; (typst-ts . t) doesn't exist!
+   ))
 #+end_src
 
-*** [End Org Mode]
+**** Dockerfile and YAML
+
+Dockerfiles and YAML are not executable Babel languages, so they are
+deliberately absent from the list above: there is no =ob-dockerfile= or
+=ob-yaml= to load. Their editing support comes from the major modes in
+[[*Other programming-related modes][Other programming-related modes]], and Org resolves =dockerfile= and
+=yaml= source blocks to those modes automatically. The aliases below
+also let me use =docker-compose= or =compose= as a block language.
 
 #+begin_src emacs-lisp
-)
+(add-to-list 'org-src-lang-modes '("dockerfile" . dockerfile))
+(add-to-list 'org-src-lang-modes '("docker-compose" . yaml))
+(add-to-list 'org-src-lang-modes '("compose" . yaml))
 #+end_src
 
-** Org Export
+**** ANSI colours in results
 
-*** Extra export processors
+Parse ANSI colour codes in the results of source blocks.
+
+#+begin_src emacs-lisp
+(defun tar/babel-ansi ()
+  (when-let* ((beg (org-babel-where-is-src-block-result nil nil)))
+    (save-excursion
+      (goto-char beg)
+      (when (looking-at org-babel-result-regexp)
+        (let ((end (org-babel-result-end))
+              (ansi-color-context-region nil))
+          (ansi-color-apply-on-region beg end))))))
+
+(add-hook 'org-babel-after-execute-hook 'tar/babel-ansi)
+#+end_src
+
+**** Evaluating subtrees
+
+#+begin_src emacs-lisp
+(global-set-key (kbd "C-c S-t") 'org-babel-execute-subtree)
+#+end_src
+
+**** Displaying images
+
+#+begin_src emacs-lisp
+(add-hook 'org-babel-after-execute-hook 'org-display-inline-images)
+(add-hook 'org-mode-hook 'org-display-inline-images)
+#+end_src
+
+*** Agenda, capture and dates
+
+**** Emphasis markers
+
+Toggle visibility of emphasis markers with =C-c e=.
+
+#+begin_src emacs-lisp
+(defun org-toggle-emphasis-markers ()
+  "Toggle visibility of org-mode emphasis markers."
+  (interactive)
+  (setopt org-hide-emphasis-markers (not org-hide-emphasis-markers))
+  (font-lock-update))
+
+(define-key org-mode-map (kbd "C-c e") 'org-toggle-emphasis-markers)
+#+end_src
+
+**** Agenda and capture
+
+TODO: ugh, fix these inconsistent key definitions. Awful.
+
+#+begin_src emacs-lisp
+(global-set-key (kbd "C-c l") #'org-store-link)
+(global-set-key (kbd "C-c c") #'org-capture)
+(global-set-key (kbd "C-c a") #'org-agenda)
+(setq org-default-notes-file "~/org/notes.org")
+(setq org-capture-templates (quote (("t" "Todo" entry (file+headline "~/org/tasks.org" "Tasks") "* TODO %?
+  %i
+  %a" :prepend t) ("j" "Journal" entry (file+datetree "~/org/journal.org") "* %?
+Entered on %U
+  %i
+  %a"))))
+
+(setq org-agenda-include-diary t)
+(setq org-agenda-files '("~/org/tasks.org"))
+(setq calendar-week-start-day 1)
+#+end_src
+
+**** Dates and times
+
+#+begin_src emacs-lisp
+(global-set-key (kbd "C-c d") 'insert-date)
+(defun insert-date (prefix)
+  "Insert the current date. With prefix-argument, use ISO format. With
+   two prefix arguments, write out the day and month name."
+  (interactive "P")
+  (let ((format (cond
+                 ((not prefix) "** %Y-%m-%d")
+                 ((equal prefix '(4)) "[%Y-%m-%d]"))))
+    (insert (format-time-string format))))
+
+(global-set-key (kbd "C-c t") 'insert-time-date)
+(defun insert-time-date (prefix)
+  "Insert the current date. With prefix-argument, use ISO format. With
+   two prefix arguments, write out the day and month name."
+  (interactive "P")
+  (let ((format (cond
+                 ((not prefix) "[%H:%M:%S; %d.%m.%Y]")
+                 ((equal prefix '(4)) "[%H:%M:%S; %Y-%m-%d]"))))
+    (insert (format-time-string format))))
+#+end_src
+
+**** Outline navigation
+
+#+begin_src emacs-lisp
+(global-set-key (kbd "C-c <up>") 'outline-up-heading)
+(global-set-key (kbd "C-c <left>") 'outline-previous-visible-heading)
+(global-set-key (kbd "C-c <right>") 'outline-next-visible-heading)
+#+end_src
+
+*** Export
 
 **** Beamer
 
@@ -722,9 +1042,9 @@ This is built into Org Mode, but needs to be loaded explicitly.
 
 **** Typst
 
-There's a PR on =ox-typst= that provides support for ~:width~ and ~:height~
-attributes on images. Until that's merged, use the version on the PR
-branch.
+There's a PR on =ox-typst= that provides support for ~:width~ and
+~:height~ attributes on images. Until that's merged, use the version on
+the PR branch.
 
 #+begin_src emacs-lisp
 (use-package ox-typst
@@ -736,73 +1056,426 @@ branch.
   (org-typst-from-latex-fragment 'org-typst-from-latex-with-pandoc))
 #+end_src
 
-** Animated gifs in Org Mode
+**** HTML
 
-Fun/useful if making [[https://docs.juliaplots.org/latest/animations/][animated plots]], for example.
+=htmlize= is what lets Org export fontified source blocks.
+
+#+begin_src emacs-lisp
+(use-package htmlize
+  :ensure t
+  :defer t)
+#+end_src
+
+#+begin_src emacs-lisp
+(setq org-html-doctype "html5")
+(setq org-html-html5-fancy t)
+#+end_src
+
+**** Opening files
+
+#+begin_src emacs-lisp
+(add-to-list 'org-file-apps-gnu '("\\.pdf\\'" . "evince %s"))
+#+end_src
+
+*** Extension packages
+
+**** Pretty bullets
+
+#+begin_src emacs-lisp
+(use-package org-superstar
+  :ensure t
+  :config
+  (setq org-superstar-headline-bullets-list
+        '(?◉
+          ?◈
+          ?○
+          ?◇
+          ?✸))
+  (add-hook 'org-mode-hook (lambda () (org-superstar-mode 1))))
+#+end_src
+
+**** org-ref
+
+For better cross-references than org-cite offers.
+
+#+begin_src emacs-lisp
+(use-package org-ref
+  :ensure t
+  :pin melpa
+  :config
+  (require 'org-ref-refproc)
+  ;; Use refproc, unless exporting LaTeX.
+  (add-hook 'org-export-before-parsing-functions
+            (lambda (backend)
+              (unless (eq backend 'latex) (org-ref-refproc))))
+  (define-key org-mode-map (kbd "C-c ]") 'org-ref-insert-link)
+  (setq org-latex-prefer-user-labels t)
+  (setq org-html-prefer-user-labels t)
+  (setq org-ref-insert-cite-function
+        (lambda ()
+          (org-cite-insert nil))))
+#+end_src
+
+**** Citar
+
+#+begin_src emacs-lisp
+(use-package citar
+  :ensure t
+  :pin melpa
+  :custom
+  (org-cite-global-bibliography `(,(file-truename "~/org/references.bib")
+                                  ,(file-truename "~/org/reviews.bib")))
+  (org-cite-insert-processor 'citar)
+  (org-cite-follow-processor 'citar)
+  (org-cite-activate-processor 'citar)
+  (citar-bibliography org-cite-global-bibliography)
+  :config
+  ;; Open PDFs in evince
+  (add-to-list 'citar-file-open-functions '("pdf" . citar-file-open-external))
+  ;; It isn't perfectly clear from the docs how to set up indicators.
+  ;; (https://github.com/emacs-citar/citar/wiki/Indicators)
+  ;; Turns out you have to (setq citar-indicators...) using the
+  ;; following vars.
+  (defvar citar-indicator-files-icons
+    (citar-indicator-create
+     :symbol (nerd-icons-faicon
+              "nf-fa-file_o"
+              :face 'nerd-icons-green
+              :v-adjust -0.1)
+     :function #'citar-has-files
+     :padding "  " ; need this because the default padding is too low for these icons
+     :tag "has:files"))
+  (defvar citar-indicator-links-icons
+    (citar-indicator-create
+     :symbol (nerd-icons-faicon
+              "nf-fa-link"
+              :face 'nerd-icons-orange
+              :v-adjust 0.01)
+     :function #'citar-has-links
+     :padding "  "
+     :tag "has:links"))
+  (defvar citar-indicator-notes-icons
+    (citar-indicator-create
+     :symbol (nerd-icons-codicon
+              "nf-cod-note"
+              :face 'nerd-icons-blue
+              :v-adjust -0.3)
+     :function #'citar-has-notes
+     :padding "    "
+     :tag "has:notes"))
+  (defvar citar-indicator-cited-icons
+    (citar-indicator-create
+     :symbol (nerd-icons-faicon
+              "nf-fa-circle_o"
+              :face 'nerd-icon-green)
+     :function #'citar-is-cited
+     :padding "  "
+     :tag "is:cited"))
+  ;; Finally, set citar-indicators with the vars defined above.
+  (setq citar-indicators
+        (list citar-indicator-files-icons
+              citar-indicator-links-icons
+              citar-indicator-notes-icons
+              citar-indicator-cited-icons))
+  ;; optional: org-cite-insert is also bound to C-c C-x C-@
+  :bind
+  (:map org-mode-map :package org ("C-c b" . #'org-cite-insert)
+   :map global-map ("C-c w c" . citar-create-note)))
+#+end_src
+
+#+begin_src emacs-lisp
+(use-package citar-embark
+  :ensure t
+  :pin melpa
+  :after citar embark
+  :no-require
+  :config (citar-embark-mode))
+#+end_src
+
+**** Denote
+
+#+begin_src emacs-lisp
+(use-package denote
+  :ensure t
+  ;; :pin melpa
+  :defer t
+  :hook
+  ;; If you use Markdown or plain text files you want to fontify links
+  ;; upon visiting the file (Org renders links as buttons right away).
+  ((text-mode . denote-fontify-links-mode-maybe)
+
+   ;; Highlight Denote file names in Dired buffers.  Below is the
+   ;; generic approach, which is great if you rename files Denote-style
+   ;; in lots of places as I do.
+   ;;
+   ;; If you only want the `denote-dired-mode' in select directories,
+   ;; then modify the variable `denote-dired-directories' and use the
+   ;; following instead:
+   ;;
+   ;;  (dired-mode . denote-dired-mode-in-directories)
+   (dired-mode . denote-dired-mode))
+  :bind
+  ;; Denote DOES NOT define any key bindings.  This is for the user to
+  ;; decide.  Here I only have a subset of what Denote offers.
+  ( :map global-map
+    ("C-c n n" . denote)
+    ("C-c n N" . denote-type)
+    ("C-c n o" . denote-sort-dired) ; "order" mnemonic
+    ;; Note that `denote-rename-file' can work from any context, not
+    ;; just Dired buffers.  That is why I bind it here to the
+    ;; `global-map'.
+    ;;
+    ;; Also see `denote-rename-file-using-front-matter' further below.
+    ("C-c n r" . denote-rename-file)
+    ;; If you intend to use Denote with a variety of file types, it is
+    ;; easier to bind the link-related commands to the `global-map', as
+    ;; shown here.  Otherwise follow the same pattern for
+    ;; `org-mode-map', `markdown-mode-map', and/or `text-mode-map'.
+    :map text-mode-map
+    ("C-c n i" . denote-link) ; "insert" mnemonic
+    ("C-c n I" . denote-add-links)
+    ("C-c n b" . denote-backlinks)
+    ;; Also see `denote-rename-file' further above.
+    ("C-c n R" . denote-rename-file-using-front-matter)
+    :map org-mode-map
+    ("C-c n d l" . denote-org-extras-dblock-insert-links)
+    ("C-c n d b" . denote-org-extras-dblock-insert-links)
+    ;; Key bindings specifically for Dired.
+    :map dired-mode-map
+    ("C-c C-d C-i" . denote-link-dired-marked-notes)
+    ("C-c C-d C-r" . denote-dired-rename-marked-files)
+    ("C-c C-d C-k" . denote-dired-rename-marked-files-with-keywords)
+    ("C-c C-d C-f" . denote-dired-rename-marked-files-using-front-matter))
+  :config
+  (setq denote-directory (expand-file-name "~/org/notes"))
+  (setq denote-file-type nil) ;; Org by default
+  ;; If you want to have a "controlled vocabulary" of keywords,
+  ;; meaning that you only use a predefined set of them, then you want
+  ;; `denote-infer-keywords' to be nil and `denote-known-keywords' to
+  ;; have the keywords you need.
+  (setq denote-known-keywords '("emacs" "faust" "teensy"))
+  (setq denote-infer-keywords t)
+  (setq denote-sort-keywords t)
+
+  (setq denote-excluded-directories-regexp (rx (| "export" "svg-inkscape")))
+  (setq denote-date-format nil) ; read its doc string
+  (setq denote-rename-confirmations nil) ; CAREFUL with this if you are not familiar with Denote!
+
+  (setq denote-backlinks-show-context t)
+
+  (setq denote-rename-buffer-format "[D] %t %b")
+  (setq denote-buffer-has-backlinks-string "(<--->)")
+
+  ;; Automatically rename Denote buffers when opening them so that
+  ;; instead of their long file name they have a literal "[D]"
+  ;; followed by the file's title.  Read the doc string of
+  ;; `denote-rename-buffer-format' for how to modify this.
+  (denote-rename-buffer-mode 1))
+#+end_src
+
+#+begin_src emacs-lisp
+(use-package consult-denote
+  :ensure t
+  :after denote
+  :bind
+  (("M-s M-d" . consult-denote-find)
+   ("M-s M-p" . consult-denote-grep))
+  :config
+  (consult-denote-mode 1))
+#+end_src
+
+#+begin_src emacs-lisp
+(use-package citar-denote
+  :ensure t
+  :demand t ;; Ensure minor mode loads
+  :after (:any citar denote)
+  :custom
+  ;; Package defaults
+  (citar-denote-file-type 'org)
+  (citar-denote-keyword "bib")
+  (citar-denote-signature nil)
+  (citar-denote-subdir nil)
+  (citar-denote-template nil)
+  (citar-denote-title-format "title")
+  (citar-denote-title-format-andstr "and")
+  (citar-denote-title-format-authors 1)
+  (citar-denote-use-bib-keywords nil)
+  :preface
+  (bind-key "C-c w n" #'citar-denote-open-note)
+  :init
+  (citar-denote-mode)
+  ;; Bind all available commands
+  :bind (("C-c w d" . citar-denote-dwim)
+         ("C-c w e" . citar-denote-open-reference-entry)
+         ("C-c w a" . citar-denote-add-citekey)
+         ("C-c w k" . citar-denote-remove-citekey)
+         ("C-c w r" . citar-denote-find-reference)
+         ("C-c w l" . citar-denote-link-reference)
+         ("C-c w f" . citar-denote-find-citation)
+         ("C-c w x" . citar-denote-nocite)
+         ("C-c w y" . citar-denote-cite-nocite)
+         ("C-c w z" . citar-denote-nobib)))
+#+end_src
+
+**** Org-roam
+
+See https://github.com/org-roam/org-roam/issues/2415 for
+=emacsql-sqlite-builtin=.
+
+#+begin_src emacs-lisp
+(use-package emacsql-sqlite-builtin
+  :ensure t)
+#+end_src
+
+#+begin_src emacs-lisp
+(use-package org-roam
+  :ensure t
+  :custom
+  (org-roam-directory (file-truename "~/org/roam"))
+  (org-roam-database-connector 'sqlite-builtin)
+  :bind (("C-c n b" . org-roam-buffer-toggle)
+         ("C-c n f" . org-roam-node-find)
+         ("C-c n g" . org-roam-graph)
+         ("C-c n l" . org-roam-node-insert)
+         ("C-c n c" . org-roam-capture)
+         ;; Dailies
+         ("C-c n j" . org-roam-dailies-capture-today))
+  :config
+  ;; If you're using a vertical completion framework, you might want a
+  ;; more informative completion interface
+  (setq org-roam-node-display-template
+        (concat "${title:*} " (propertize "${tags:10}" 'face 'org-tag)))
+  (org-roam-db-autosync-mode))
+#+end_src
+
+**** org-contrib
+
+#+begin_src emacs-lisp
+(use-package org-contrib
+  :ensure t
+  :config
+  (require 'ox-extra)
+  (ox-extras-activate '(ignore-headlines)))
+#+end_src
+
+**** Reveal.js
+
+#+begin_src emacs-lisp
+(use-package org-re-reveal
+  :ensure t)
+#+end_src
+
+**** Animated gifs
+
+Fun/useful if making [[https://docs.juliaplots.org/latest/animations/][animated plots]], for example. Get the latest
+version, with ~org-inline-anim-loop~, from MELPA.
 
 #+begin_src emacs-lisp
 (use-package org-inline-anim
   :ensure t
-#+end_src
-
-Get the latest version, with ~org-inline-anim-loop~.
-
-#+begin_src emacs-lisp
   :pin melpa
-#+end_src
-
-Hook it into Org Mode.
-
-#+begin_src emacs-lisp
   :after org
   :hook
   (org-mode . org-inline-anim-mode)
   :config
-#+end_src
-
-Loop gifs by default.
-
-#+begin_src emacs-lisp
   (setq org-inline-anim-loop t))
 #+end_src
 
-* Window-switching
+* Languages and tools
 
-As an alternative to the less-than-ideal =C-x o=, let's try the
-=ace-window= package.
+** R (ESS)
 
-#+begin_src emacs-lisp
-(use-package ace-window
-  :ensure t
-  :config
-  (global-set-key (kbd "M-o") 'ace-window)
-  (setq aw-dispatch-always t))
-#+end_src
-
-* LSP
+Install ESS so that R buffers get a mode, but don't load it until then.
 
 #+begin_src emacs-lisp
-(use-package lsp-mode
+(use-package ess
   :ensure t
-  :hook (faust-mode . lsp-deferred)
-  :commands (lsp lsp-deferred)
-  :custom
-  (lsp-keymap-prefix "C-c C-l")
-  :config
-  (add-to-list 'lsp-language-id-configuration
-               '(faust-mode . "faust"))
-  (lsp-register-client
-   (make-lsp-client
-    :new-connection (lsp-stdio-connection "faustlsp")
-    :activation-fn (lsp-activate-on "faust")
-    :server-id 'faustlsp)))
+  :defer t)
 #+end_src
 
-* Language support
+** LaTeX (AUCTeX)
 
-#+begin_notes
-I guess the Julia stuff above should be here...
-#+end_notes
+Install AUCTeX lazily and default to PDF output.
+
+#+begin_src emacs-lisp
+(use-package auctex
+  :ensure t
+  :defer t)
+#+end_src
+
+#+begin_src emacs-lisp
+(defun Tex-PDF-mode-on () (TeX-PDF-mode 1))
+(add-hook 'tex-mode-hook 'Tex-PDF-mode-on)
+(add-hook 'latex-mode-hook 'Tex-PDF-mode-on)
+(setopt TeX-PDF-mode t)
+#+end_src
+
+** Python
+
+#+begin_src emacs-lisp
+(setq python-shell-completion-native-enable nil)
+#+end_src
+
+** Julia
+
+I've used Julia for some data-wrangling (see, e.g.,
+[[file:~/org/papers/smc-2025/smc-2025.org][SMC '25]]). It can be a bit of a nuisance to work with (though that's
+largely down to vterm issues described below). I should really be
+managing my Julia versions per-project with Nix or equivalent.
+
+#+begin_src emacs-lisp
+(use-package julia-mode
+  :ensure t)
+#+end_src
+
+*** vterm-based major mode
+
+This provides a better experience (in Org Mode (in theory)) than plain
+=julia-mode=.
+
+#+begin_src emacs-lisp
+(use-package julia-vterm
+  :ensure t
+  :pin melpa
+  :hook
+  (julia-mode-hook . julia-vterm-mode)
+  :config
+  (setq-default julia-vterm-repl-program
+                (file-truename "~/.local/bin/julia")))
+#+end_src
+
+I kept seeing the following in the messages buffer:
+
+#+begin_example
+error in process filter: Process vterm not running: exited abnormally with code 127
+#+end_example
+
+I tried reinstalling =libvterm= and forcing Emacs to reinstall the
+=vterm= package; turns out there's another system package,
+=emacs-libvterm-git= (AUR), that doesn't appear to be reliable any
+longer. In the end I resorted to installing =emacs-libvterm=
+[[https://github.com/akermu/emacs-libvterm?tab=readme-ov-file#manual-installation][manually]]... but I decided this wasn't the problem after all. Latest
+theory: vterm is fine, but for some reason =julia= isn't in the =PATH=
+when =julia-vterm= attempts to use it. Pointing it at the binary directly
+is, finally, the solution.
+
+*** Org Babel support
+
+Closely related to =julia-vterm=, this adds the kind of Org Babel source
+block support that one would hope for. Repo:
+[[https://github.com/shg/ob-julia-vterm.el]].
+
+#+begin_src emacs-lisp
+(use-package ob-julia-vterm
+  :ensure t
+  :pin melpa
+  :after julia-vterm
+  :config
+  (defalias 'org-babel-execute:julia
+    'org-babel-execute:julia-vterm)
+  (defalias 'org-babel-variable-assignments:julia
+    'org-babel-variable-assignments:julia-vterm))
+#+end_src
 
 ** Faust
 
@@ -819,8 +1492,8 @@ For basic support, let's start with =faust-mode=.
 
 It might be worthwhile looking at [[https://melpa.org/#/faustine][faustine]] at some point.
 
-It might also pay to submit a PR one day, fixing a couple of bugs. One
-is a total failure to parse due to the use of the ~font-lock~ face,
+It might also pay to submit a PR one day, fixing a couple of bugs. One is
+a total failure to parse due to the use of the ~font-lock~ face,
 deprecated since Emacs 29 (see [[https://github.com/hatchjaw/ob-faust][ob-faust]] for details). The other is a
 bad parser rule regarding identifiers that contain numbers.
 
@@ -860,6 +1533,11 @@ cargo install rust-script
 
 ** Other programming-related modes
 
+Dockerfiles and YAML files (including Docker Compose files, which are
+plain YAML) get their own major modes. Org source blocks can use
+=dockerfile= or =yaml= as their language; =C-c '= then edits the block
+in that mode.
+
 #+begin_src emacs-lisp
 (use-package git-modes
   :ensure t)
@@ -870,34 +1548,75 @@ cargo install rust-script
 (use-package nix-mode
   :ensure t
   :mode "\\.nix\\'")
+
+(use-package dockerfile-mode
+  :ensure t)
+
+(use-package yaml-mode
+  :ensure t)
 #+end_src
 
-* Completion
-
-Let's give =corfu= a go.
+** LSP
 
 #+begin_src emacs-lisp
-(use-package corfu
+(use-package lsp-mode
   :ensure t
-  :init
-  (global-corfu-mode)
-  (corfu-history-mode)
-  (corfu-popupinfo-mode)
+  :hook (faust-mode . lsp-deferred)
+  :commands (lsp lsp-deferred)
   :custom
-  (corfu-popupinfo-delay '(1.0 . 0.5)))
+  (lsp-keymap-prefix "C-c C-l")
+  :config
+  (add-to-list 'lsp-language-id-configuration
+               '(faust-mode . "faust"))
+  (lsp-register-client
+   (make-lsp-client
+    :new-connection (lsp-stdio-connection "faustlsp")
+    :activation-fn (lsp-activate-on "faust")
+    :server-id 'faustlsp)))
 #+end_src
 
-** Completion icons
+** vterm
+
+I only really need [[https://github.com/akermu/emacs-libvterm][this]] for =julia-vterm=, but it's a nice terminal
+emulator nonetheless. =shell-command= and =async-shell-command= tend to be
+better bets for general terminal commands.
 
 #+begin_src emacs-lisp
-(use-package nerd-icons-corfu
+(use-package vterm
+  :ensure t)
+#+end_src
+
+** Magit
+
+#+begin_src emacs-lisp
+(use-package magit
   :ensure t
-  :if (display-graphic-p)
-  :after corfu
   :config
-  (add-to-list 'corfu-margin-formatters #'nerd-icons-corfu-formatter))
+  (global-set-key (kbd "C-x g") 'magit-status)
+  (global-set-key (kbd "C-x M-g") 'magit-dispatch))
+#+end_src
+
+** Web server
+
+#+begin_src emacs-lisp
+(use-package simple-httpd
+  :ensure t)
+#+end_src
+
+* Agentic coding
+
+[[https://github.com/xenodium/agent-shell][agent-shell]] speaks [[https://agentclientprotocol.com/][ACP]] to external agents. OpenCode is the one I have
+installed (=opencode acp=), so make it the default rather than being
+prompted to pick an agent whose binary is missing.
+
+#+begin_src emacs-lisp
+(use-package agent-shell
+  :ensure t
+  :custom
+  (agent-shell-preferred-agent-config 'opencode))
 #+end_src
 
 * TODO Use ~setopt~ for ~defcustom~ variables
 
-...so any assigned callbacks are invoked ([[https://emacsredux.com/blog/2025/04/06/goodbye-setq-hello-setopt/][source]]).
+...so any assigned callbacks are invoked
+([[https://emacsredux.com/blog/2025/04/06/goodbye-setq-hello-setopt/][source]]).
