@@ -12133,3 +12133,215 @@ openrouter API key... particularly if I want to run agents in
 containers, which, for safety, I'm interested in doing.
 
 Entered on [2026-12-12 sam. 19:19]
+
+*** 2026-12-14 lundi
+
+**** Cours de Rust                                           :PROGRAMMING:
+***** Collections
+The Rust standard library includes useful data structures called
+/collections/. Unlike the built-in array and tuple types, collections
+point to data stored /on the heap/.
+
+Vectors:
+- Collection of multiple values of the same type stored on the heap.
+- Dynamic size; can shrink or grow.
+- Ownership over the data located in its underlying heap-allocated
+  buffer.
+
+#+begin_src rust
+let mut v = vec![0, 1, 2, 3, 4, 5];
+v.push(6);
+let last = v.pop();
+v.remove(0);
+println!("{:?} {:?}", v, last);
+#+end_src
+
+#+RESULTS:
+: [1, 2, 3, 4, 5] Some(6)
+
+***** Hash-maps
+Heap-allocated collections of same-type values indexed by a unique
+key. Like vectors they can grow/shrink.
+
+#+begin_src rust
+// Unlike Vec, the HashMap data structure need to be explicitly included!
+use std::collections::HashMap;
+
+fn main() {
+    // Inferred type:
+    let mut departments = HashMap::new(); // HashMap<i32, &str>
+    departments.insert(85, "Vendée");
+    departments.insert(31, "Haute-Garonne");
+    departments.insert(44, "Loire-Atlantique");
+
+    // The [] operator takes a reference to the key (&31) as argument,
+    // and returns the value associated with this key
+    // (it panics if the key does not exist).
+    let d31 = departments[&31];
+    assert_eq!(d31, "Haute-Garonne");
+
+    // Removing a key:
+    departments.remove(&85);
+
+    // Iterating over all values:
+    for department in departments {
+        // We get a tuple!
+        println!("Key: {}, Value: {}", department.0, department.1);
+    }
+}
+#+end_src
+
+#+RESULTS:
+: Key: 44, Value: Loire-Atlantique
+: Key: 31, Value: Haute-Garonne
+
+***** ~str~ and ~String~
+~str~ can be used to represent a string literal. As a literal ~str~ has
+static lifetime --- it's valid for the entire lifetime of the program.
+
+#+begin_src rust :noeval
+// Here, the three syntaxes are equivalent:
+let s = "Hello, World!"; // Inferred type & lifetime
+let s: &str = "Hello, World!"; // Explicit type, inferred lifetime
+let s: &'static str = "Hello, World!"; // Explicit type & lifetime
+#+end_src
+
+Unlike ~const char*~ in C, ~&str~ in Rust is not null-terminated but
+relies on a /slice/, which is composed of a pointer and a size in bytes.
+
+#+begin_src rust
+let s = "Hello, World!";
+println!("Pointer: {:?}, Length: {} bytes", s.as_ptr(), s.len());
+
+for (n, char) in s.chars().enumerate() {
+    println!("Char {n}: {char}");
+}
+#+end_src
+
+#+RESULTS:
+#+begin_example
+Pointer: 0x56143119bdb0, Length: 13 bytes
+Char 0: H
+Char 1: e
+Char 2: l
+Char 3: l
+Char 4: o
+Char 5: ,
+Char 6:  
+Char 7: W
+Char 8: o
+Char 9: r
+Char 10: l
+Char 11: d
+Char 12: !
+#+end_example
+
+For safety reasons, Rust doesn’t allow modifying the actual contents
+(the characters) of a &str, thus the following does not compile:
+
+#+begin_src rust :noeval
+let s: &mut str = "Hello, World!";
+#+end_src
+
+A ~String~, on the other hand, is a standard library collection type
+that can be basically seen as a vector of UTF-8 encoded bytes
+(~Vec<u8>~), dynamically stored on the heap. Can grow/shrink, owns its
+underlying buffer; easier to manipulate than ~str~, while inheriting all
+its methods. Does not have static lifetime.
+
+#+begin_src rust
+// Create from a string literal:
+let mut s = String::from("Owls are not what they seem");
+
+// Append a 'char':
+s.push('!');
+println!("Value: {:?}", s);
+
+// Append another string:
+s.push_str(" Really?");
+println!("Value: {:?}", s);
+
+// Other ways of appending to the String:
+s = s + " Yes, ";
+s += "really!";
+
+// Iterate over every 'char'
+for c in s.chars() {
+    print!("{c} ");
+}
+println!("");
+
+// Example of transformation:
+s = s.chars().rev().collect();
+
+println!("Value: {:?}", s);
+#+end_src
+
+#+RESULTS:
+: Value: "Owls are not what they seem!"
+: Value: "Owls are not what they seem! Really?"
+: O w l s   a r e   n o t   w h a t   t h e y   s e e m !   R e a l l y ?   Y e s ,   r e a l l y ! 
+: Value: "!yllaer ,seY ?yllaeR !mees yeht tahw ton era slwO"
+
+***** Slices
+Bounded pointer or reference to a contiguous sequence of elements in
+an array/collection/string. Doesn't own its contents.
+
+#+begin_src rust
+// Create a byte buffer:
+let mut buffer = [0 as u8; 16];
+
+// Get a slice on half the buffer:
+// (notice how the slice itself is not mutable, 
+// but instead points to a mutable sequence in the buffer)
+let slice: &mut[u8] = &mut buffer[0..8]; // we use the 'range syntax' here to capture the slice
+
+// Iterate on the slice to change values:
+for (i, n) in slice.iter_mut().enumerate() {
+    *n = i as u8;
+}
+println!("{:?}", buffer);
+#+end_src
+
+#+RESULTS:
+: [0, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0]
+
+***** Traits
+A ~trait~ defines functionality a particular type has and can shre with
+other types. Defining a trait consists in defining the methods we cn
+call on that type using the ~trait~ keyword. Implementing a trait for a
+specific type is done using ~impl NameOfTrait for NameOfType
+{...}~. Possible to define default behaviour for a trait that can be
+overridden by implementations.
+
+For certain traits, the compiler can provide a basic implementation
+with the ~#[derive]~ attribute; ~Debug~, ~Clone~, etc. full list [[https://doc.rust-lang.org/rust-by-example/trait/derive.html?highlight=derive#derive][here]].
+
+Trait as a parameter: the trait bound syntax. Two possible syntaxes:
+
+#+begin_src rust :noeval
+fn my_function(a_variable: &impl TheTrait) { [..]}
+fn my_function<T: TheTrait>(a_variable: &T) { [..]}
+#+end_src
+
+***** Pattern matching
+...
+
+***** The ~Result~ enum type
+To handle and propagate runtime errors, Rust relies on the ~Result<T,
+E>~ enum. Generics ~T~ and ~E~ have no trait implementation predicate ---
+could be anything, e.g.
+
+#+begin_src rust :noeval
+// This function returns a u8 slice if there is no error, a Vec<f32>
+// if there is.  This is probably not very useful, but it's still
+// perfectly valid code:
+fn my_function(i: i32) -> Result<&[u8], Vec<f32>> {...} 
+
+// This too (empty tuple type for both):
+fn my_function(i: i32) -> Result<(),()> {
+    Ok(())
+} 
+#+end_src
+
+Entered on [2026-12-14 lun. 14:06]
