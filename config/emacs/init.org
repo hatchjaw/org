@@ -1,17 +1,26 @@
 #+title: Emacs Config
-#+property: header-args :tangle ~/.emacs.d/org-init.el
+#+property: header-args :tangle ~/.emacs.d/init.el
 
-This is the main Emacs config. I tangle it to =~/.emacs.d/org-init.el=,
-which =init.el= loads at startup.
+This is the main Emacs config. I tangle it to =~/.emacs.d/init.el=.
 
-This file is the source of truth for the configuration, with one exception:
-=init.el= has to configure the package archives and run
-=package-initialize= /before/ any =use-package= form can install anything.
-Those few lines stay in =init.el=, which then loads the tangled
-=org-init.el=:
+For more config, see [[file:early-init.org][early init]].
 
-#+begin_src emacs-lisp :tangle no
-;; ~/.emacs.d/init.el
+* Inspiration
+
+- https://codeberg.org/mehrad/.emacs.d
+- https://protesilaos.com/emacs/dotemacs
+- https://zzamboni.org/post/beautifying-org-mode-in-emacs/
+- https://github.com/SophieBosio/.emacs.d
+
+* Lexical binding cookie
+
+#+begin_src emacs-lisp
+;; -*- lexical-binding: t; -*-
+#+end_src
+
+* Setup
+
+#+begin_src emacs-lisp
 (setq custom-file (expand-file-name "custom.el" user-emacs-directory))
 (when (file-exists-p custom-file)
   (load custom-file))
@@ -29,23 +38,6 @@ Those few lines stay in =init.el=, which then loads the tangled
       '(("melpa-stable" . 100)
         ("melpa" . 50)
         ("gnu" . 10)))
-
-(load-file (expand-file-name "org-init.el" user-emacs-directory))
-#+end_src
-
-For more config, see [[file:early-init.org][early init]].
-
-* Inspiration
-
-- https://codeberg.org/mehrad/.emacs.d
-- https://protesilaos.com/emacs/dotemacs
-- https://zzamboni.org/post/beautifying-org-mode-in-emacs/
-- https://github.com/SophieBosio/.emacs.d
-
-* Lexical binding cookie
-
-#+begin_src emacs-lisp
-;; -*- lexical-binding: t; -*-
 #+end_src
 
 * Global behaviour
@@ -1554,6 +1546,9 @@ in that mode.
 
 (use-package yaml-mode
   :ensure t)
+
+(use-package json-mode
+  :ensure t)
 #+end_src
 
 ** LSP
@@ -1607,13 +1602,16 @@ better bets for general terminal commands.
 
 [[https://github.com/xenodium/agent-shell][agent-shell]] speaks [[https://agentclientprotocol.com/][ACP]] to external agents. OpenCode is the one I have
 installed (=opencode acp=), so make it the default rather than being
-prompted to pick an agent whose binary is missing.
+prompted to pick an agent whose binary is missing. Use my =ocbox= ACP
+entrypoint so the agent runs in the project's Docker container rather
+than on the host.
 
 #+begin_src emacs-lisp
 (use-package agent-shell
   :ensure t
   :custom
-  (agent-shell-preferred-agent-config 'opencode))
+  (agent-shell-preferred-agent-config 'opencode)
+  (agent-shell-opencode-acp-command '("ocbox" "acp")))
 #+end_src
 
 * TODO Use ~setopt~ for ~defcustom~ variables

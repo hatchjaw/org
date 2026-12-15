@@ -1,0 +1,1238 @@
+#+title: Coding agent config
+
+* Environment
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/.env :mkdirp yes
+:END:
+
+Specify the version of the opencode image to use. Consult tags [[https://github.com/anomalyco/opencode/pkgs/container/opencode][here]].
+
+#+begin_src env
+OPENCODE_VERSION=2.5.1
+#+end_src
+
+Specify user ID and group.
+
+#+begin_src env
+OCBOX_UID=1000
+OCBOX_GID=1000
+#+end_src
+
+* Docker
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/Dockerfile :mkdirp yes
+:END:
+
+Pull in the opencode version number.
+
+#+begin_src dockerfile
+# syntax=docker/dockerfile:1
+ARG OPENCODE_VERSION
+#+end_src
+
+** Base image
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/Dockerfile :mkdirp yes
+:END:
+
+Pull the opencode image.
+
+#+begin_src dockerfile
+FROM ghcr.io/anomalyco/opencode:${OPENCODE_VERSION} AS base
+#+end_src
+
+Pull in the user ID and group.
+
+#+begin_src dockerfile
+ARG OCBOX_UID
+ARG OCBOX_GID
+#+end_src
+
+Run as root.
+
+#+begin_src dockerfile
+USER root
+#+end_src
+
+Install fundamental packages.
+
+#+begin_src dockerfile
+RUN apk add --no-cache git ripgrep ca-certificates make python3
+#+end_src
+
+The container runs as my uid with no password entry, so give it a
+writable fake home.  Pre-create the mount points so Docker doesn't
+create them root-owned.
+
+#+begin_src dockerfile
+RUN addgroup -g "${OCBOX_GID}" ocbox \
+    && adduser -D -u "${OCBOX_UID}" -G ocbox -h /home/ocbox -s /bin/sh ocbox \
+    && mkdir -p /home/ocbox/.config/opencode \
+    /home/ocbox/.local/share/opencode \
+    /home/ocbox/.local/state \
+    /home/ocbox/.cache \
+    && chown -R ocbox:ocbox /home/ocbox
+#+end_src
+
+** Emacs Org mode
+
+#+begin_src dockerfile
+FROM base AS org
+#+end_src
+
+Install Emacs.
+
+#+begin_src dockerfile
+RUN apk add --no-cache emacs-nox
+#+end_src
+
+** Teensy/PlatformIO
+
+#+begin_src dockerfile
+FROM base AS teensy
+#+end_src
+
+Install PlatformIO in a virtual environment so it doesn't touch Alpine's
+system Python.
+
+#+begin_src dockerfile
+RUN apk add --no-cache py3-pip \
+    && python3 -m venv /opt/platformio \
+    && /opt/platformio/bin/pip install --no-cache-dir platformio \
+    && ln -s /opt/platformio/bin/platformio /usr/local/bin/platformio \
+    && ln -s /opt/platformio/bin/pio /usr/local/bin/pio
+#+end_src
+
+* Docker Compose
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/compose.yml :mkdirp yes
+:END:
+
+Compose project name.
+
+#+begin_src compose
+name: ocbox
+#+end_src
+
+A reusable block of settings.
+
+#+begin_src compose
+x-agent: &agent
+#+end_src
+
+User and working directory.
+
+#+begin_src compose
+  user: "${OCBOX_UID}:${OCBOX_GID}"
+  working_dir: ${OCBOX_WORKDIR}
+#+end_src
+
+Resource limits.
+
+#+begin_src compose
+  cpus: 4
+  mem_limit: 8g
+  pids_limit: 512
+#+end_src
+
+Remove caps the agent doesn't need; stop processes gaining privileges.
+
+#+begin_src compose
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+#+end_src
+
+Copy the OpenRouter API key from environment. Set the container TERM
+environment variable. Set the home dir for the container.
+
+#+begin_src compose
+  environment:
+    - OPENROUTER_API_KEY
+    - TERM=xterm-256color ocbox
+    - HOME=/home/ocbox
+#+end_src
+
+Set up volume mounts. ~./opencode-config~ lives in ~/agent_sandbox~.
+
+#+begin_src compose
+  volumes:
+    - ${OCBOX_ROOT}:${OCBOX_ROOT}
+    - ${OCBOX_STATE}/data:/home/ocbox/.local/share/opencode
+    - ${OCBOX_STATE}/config:/home/ocbox/.config/opencode
+    - ./opencode-config/opencode.json:/home/ocbox/.config/opencode/opencode.json:ro
+#+end_src
+
+** Services
+
+Declare one service per toolchain; each service is an image variant.
+
+#+begin_src compose
+services:
+#+end_src
+
+~image~ names the built image, tagged with the version from =.env=. ~:?~
+makes Compose stop with the accompanying message if the variable is
+missing.
+
+~build~ says which Dockerfile stage to build (~target~) and passes in the
+version of OpenCode.
+
+*** Base
+
+#+begin_src compose
+  base:
+    <<: *agent
+    image: ocbox/base:${OPENCODE_VERSION:?set OPENCODE_VERSION in .env}
+    build:
+      context: .
+      target: base
+      args:
+        OPENCODE_VERSION: ${OPENCODE_VERSION}
+        OCBOX_UID: ${OCBOX_UID}
+        OCBOX_GID: ${OCBOX_GID}
+#+end_src
+
+Other services extend ~base~ so they inherit the shared settings and
+build arguments, then override the image, target and any extra volumes.
+Compose's ~extends~ appends sequence fields, unlike a YAML anchor merge.
+
+*** Org mode
+
+#+begin_src compose
+  org:
+    extends:
+      service: base
+    image: ocbox/org:${OPENCODE_VERSION:?set OPENCODE_VERSION in .env}
+    build:
+      target: org
+#+end_src
+
+*** Teensy
+
+#+begin_src compose
+  teensy:
+    extends:
+      service: base
+    image: ocbox/teensy:${OPENCODE_VERSION:?set OPENCODE_VERSION in .env}
+    build:
+      target: teensy
+    volumes:
+      - ${OCBOX_STATE}/platformio:/home/ocbox/.platformio
+#+end_src
+
+* OCBox
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/bin/ocbox :mkdirp yes :noeval
+:END:
+
+#+begin_src shell
+#!/usr/bin/env bash
+#+end_src
+
+Stop on errors, unset variables and failed pipes so it can't carry on
+half-configured.
+
+#+begin_src shell
+set -euo pipefail
+#+end_src
+
+Where stuff lives. ~${VAR:-default}~ form allows for overriding from the
+environment.
+
+#+begin_src shell
+BOX="${OCBOX_DIR:-$HOME/agent_sandbox}"
+ENVF="${OCBOX_ENV:-$HOME/.config/ocbox/env}"
+STATE_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/ocbox"
+export BOX STATE_ROOT
+#+end_src
+
+Build the base Docker Compose command. ~--progress quiet~ keeps Docker's
+status out of stdout, which must carry only protocol messages when an
+editor is driving.
+
+#+begin_src shell
+COMPOSE=(docker compose --progress quiet -f "$BOX/compose.yml")
+#+end_src
+
+Export user ID and group.
+
+#+begin_src shell
+export OCBOX_UID="$(id -u)" OCBOX_GID="$(id -g)"
+#+end_src
+
+=ocbox build= is handled early; it builds the images and exits. Use
+directory placeholders so Compose can parse the file.
+
+#+begin_src shell
+if [[ "${1:-}" == build ]]; then
+    shift
+    OCBOX_ROOT=/tmp OCBOX_STATE=/tmp OCBOX_WORKDIR=/tmp exec "${COMPOSE[@]}" build "$@"
+fi
+#+end_src
+
+Load my key. ~set -a~ makes every variable assigned while sourcing the
+file an exported variable, so Compose can see it. ~set +a~ switches that
+back off.
+
+#+begin_src shell
+if [[ -f "$ENVF" ]]; then set -a; . "$ENVF"; set +a; fi
+#+end_src
+
+ACP clients start the agent outside the project and send the project
+directory later in ~session/new~. Hand ~ocbox acp~ off to a host-side
+Python proxy that waits for that directory, chooses its ~.ocbox~ profile,
+and starts one container per project.
+
+#+begin_src shell
+if [[ "${1:-}" == acp ]]; then
+    exec python3 "$BOX/bin/ocbox-acp-proxy"
+fi
+#+end_src
+
+Find the project root. Exits if we're not in a git repo so a stray
+launch can't mount an enormous chunk of the filesystem.
+
+#+begin_src shell
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" \
+    || { echo "ocbox: not inside a git repository" >&2; exit 1; }
+export OCBOX_ROOT="$ROOT" OCBOX_WORKDIR="$PWD"
+#+end_src
+
+Compute the state directory, named from the project's name plus a hash
+of its full path so two projects with the same name don't share state.
+
+#+begin_src shell
+KEY="$(basename "$ROOT")-$(printf %s "$ROOT" | sha1sum | cut -c1-8)"
+export OCBOX_STATE="$STATE_ROOT/$KEY"
+mkdir -p "$OCBOX_STATE/data" "$OCBOX_STATE/config" "$OCBOX_STATE/platformio"
+touch "$OCBOX_STATE/config/opencode.json"
+#+end_src
+
+Pick the toolchain from ~<root>/.ocbox~. Defaults to ~base~.
+
+#+begin_src shell
+PROFILE=base
+[[ -f "$ROOT/.ocbox" ]] && PROFILE="$(tr -d '[:space:]' < "$ROOT/.ocbox")"
+#+end_src
+
+Decide whether to allocate a terminal. If both stdin and stdout are
+terminals (I typed ~ocbox~), the TUI gets one. If they're pipes
+(an editor launched it), ~-T~ turns it off so the ACP messages pass
+through untouched.
+
+#+begin_src shell
+TTY=(); { [[ -t 0 && -t 1 ]] || TTY=(-T); }
+#+end_src
+
+If running ~ocbox shell~, get a plain shell inside the container instead
+of opencode. Net effect:
+- ~ocbox~ runs ~opencode~ (the TUI)
+- ~ocbox acp~ runs the per-project ACP proxy.
+- ~ocbox shell~ runs ~sh~.
+
+#+begin_src shell
+ENTRY=(); if [[ "${1:-}" == shell ]]; then shift; ENTRY=(--entrypoint sh); fi
+#+end_src
+
+The compose command.
+
+#+begin_src shell
+exec "${COMPOSE[@]}" run --rm "${TTY[@]}" "${ENTRY[@]}" "$PROFILE" "$@"
+#+end_src
+
+* ACP proxy
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/bin/ocbox-acp-proxy :mkdirp yes :noeval
+:END:
+
+JetBrains starts ACP agents in its cache directory, then sends the
+project directory in the first session request. This proxy sits between
+the ACP client and OpenCode. It answers the initial handshake, then
+starts one container per project using that project's ~.ocbox~ profile
+and normal per-project state.
+
+Start with the shebang, imports, and message size limit. ACP messages can
+contain images or embedded context, so the default pipe buffer limit is
+far too small.
+
+#+begin_src python
+#!/usr/bin/env python3
+"""Host-side ACP proxy for ocbox.
+
+The proxy waits for an ACP client to identify the project directory in
+session/new (or another session method), then starts one ocbox container
+for that project using its .ocbox profile and per-project state.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+#+end_src
+
+The proxy must keep stdout strictly for ACP messages, so diagnostics go
+to stderr. JSON-RPC errors from the proxy use the same shape as OpenCode
+errors.
+
+#+begin_src python
+def log(message: str) -> None:
+    print(f"ocbox-acp: {message}", file=sys.stderr, flush=True)
+
+
+class RpcError(Exception):
+    """An error that should be returned as a JSON-RPC error response."""
+
+    def __init__(self, code: int, message: str, data: Any = None) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.data = data
+
+
+def write_message(message: Dict[str, Any]) -> None:
+    """Write one newline-delimited JSON-RPC message to stdout."""
+
+    data = json.dumps(message, separators=(",", ":"), ensure_ascii=False) + "\n"
+    sys.stdout.buffer.write(data.encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
+def error_response(
+    request_id: Any, code: int, message: str, data: Any = None
+) -> Dict[str, Any]:
+    error: Dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
+    return {"jsonrpc": "2.0", "id": request_id, "error": error}
+#+end_src
+
+State directories need the same layout as the shell script, including
+the placeholder for the nested config file mount on Docker
+Desktop/virtiofs.
+
+#+begin_src python
+def state_root_dir() -> str:
+    return os.environ.get("STATE_ROOT") or os.path.join(
+        os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")),
+        "ocbox",
+    )
+
+
+def prepare_state(state_dir: str) -> None:
+    data_dir = os.path.join(state_dir, "data")
+    config_dir = os.path.join(state_dir, "config")
+    platformio_dir = os.path.join(state_dir, "platformio")
+    os.makedirs(data_dir, exist_ok=True)
+    os.makedirs(config_dir, exist_ok=True)
+    os.makedirs(platformio_dir, exist_ok=True)
+    Path(os.path.join(config_dir, "opencode.json")).touch(exist_ok=True)
+
+
+def state_dir_for(root: str) -> str:
+    digest = hashlib.sha1(root.encode("utf-8")).hexdigest()[:8]
+    return os.path.join(state_root_dir(), os.path.basename(root) + "-" + digest)
+#+end_src
+
+Resolve the project root and read its profile the same way the shell
+script does. The proxy receives a directory from the ACP client; if it
+is not inside Git, fail that request rather than mounting too much.
+
+#+begin_src python
+def find_git_root(cwd: str) -> str:
+    if not isinstance(cwd, str) or not os.path.isabs(cwd):
+        raise RpcError(-32602, "cwd must be an absolute path")
+    try:
+        result = subprocess.run(
+            ["git", "-C", cwd, "rev-parse", "--show-toplevel"],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except FileNotFoundError:
+        raise RpcError(-32000, "ocbox: git is not installed on the host")
+    root = result.stdout.strip()
+    if result.returncode != 0 or not root:
+        raise RpcError(-32602, f"ocbox: not inside a git repository: {cwd}")
+    if not os.path.isdir(root):
+        raise RpcError(-32602, f"ocbox: project root does not exist: {root}")
+    return root
+
+
+def read_profile(root: str) -> str:
+    profile_path = os.path.join(root, ".ocbox")
+    if not os.path.isfile(profile_path):
+        return "base"
+    try:
+        content = Path(profile_path).read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RpcError(-32000, f"ocbox: cannot read {profile_path}: {exc}")
+    profile = "".join(ch for ch in content if not ch.isspace())
+    return profile or "base"
+#+end_src
+
+A ~Child~ represents one running ~docker compose run … opencode acp~
+process. Each child has its own request-id sequence for requests the
+proxy sends inside the container, plus a process and reader task.
+
+#+begin_src python
+class Child:
+    """A running `opencode acp` process in one container."""
+
+    def __init__(
+        self,
+        proxy: "Proxy",
+        root: str,
+        profile: str,
+        state_dir: str,
+        control: bool = False,
+    ) -> None:
+        self.proxy = proxy
+        self.root = root
+        self.profile = profile
+        self.state_dir = state_dir
+        self.control = control
+        self.process: Optional[asyncio.subprocess.Process] = None
+        self.reader_task: Optional[asyncio.Task] = None
+        self.local_requests: Dict[Any, asyncio.Future] = {}
+        self.next_local_id = 0
+        self.initialized = False
+        self.init_result: Any = None
+        self.cleaned = False
+        self.cleanup_dir: Optional[tempfile.TemporaryDirectory] = None
+
+    def new_local_request_id(self) -> str:
+        self.next_local_id += 1
+        return f"__ocbox_local_{self.next_local_id}__"
+#+end_src
+
+The proxy keeps maps from client request IDs and session IDs to their
+owning container. It also remaps requests initiated by a container so
+multiple containers cannot collide on the wire back to the client.
+Starting a project child is serialized so two concurrent sessions do not
+race to create two containers for the same project.
+
+#+begin_src python
+class Proxy:
+    def __init__(self) -> None:
+        self.box = os.environ.get("BOX") or os.path.join(
+            os.path.expanduser("~"), "agent_sandbox"
+        )
+        self.initialize_params: Optional[Dict[str, Any]] = None
+        self.project_children: Dict[str, Child] = {}
+        self.session_children: Dict[Any, Child] = {}
+        self.pending_client_requests: Dict[Any, Tuple[Child, str]] = {}
+        self.child_to_client_requests: Dict[Any, Tuple[Child, Any]] = {}
+        self.next_proxy_request_id = 0
+        self.project_lock = asyncio.Lock()
+
+    def next_proxy_id(self) -> str:
+        self.next_proxy_request_id += 1
+        return f"__ocbox_agent_{self.next_proxy_request_id}__"
+
+    def compose_command(self, profile: str) -> List[str]:
+        return [
+            "docker",
+            "compose",
+            "--progress",
+            "quiet",
+            "-f",
+            os.path.join(self.box, "compose.yml"),
+            "run",
+            "--rm",
+            "-T",
+            profile,
+            "acp",
+        ]
+#+end_src
+
+Starting a child mirrors the shell script's environment: the project is
+mounted at its absolute path, the container user matches the host user,
+and state lives under the same per-project directory. Compose's stderr
+is passed through to the proxy's stderr so stdout stays clean.
+
+#+begin_src python
+    async def spawn_child(
+        self, root: str, profile: str, state_dir: str, control: bool = False
+    ) -> Child:
+        prepare_state(state_dir)
+        env = os.environ.copy()
+        env.update(
+            {
+                "OCBOX_ROOT": root,
+                "OCBOX_WORKDIR": root,
+                "OCBOX_STATE": state_dir,
+                "OCBOX_UID": str(os.getuid()),
+                "OCBOX_GID": str(os.getgid()),
+            }
+        )
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *self.compose_command(profile),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=None,
+                cwd=self.box,
+                env=env,
+                limit=MAX_MESSAGE_BYTES,
+            )
+        except OSError as exc:
+            raise RpcError(-32000, f"ocbox: failed to start container: {exc}")
+        child = Child(self, root, profile, state_dir, control=control)
+        child.process = process
+        child.reader_task = asyncio.create_task(self.read_child(child))
+        return child
+#+end_src
+
+Writes to a child are newline-delimited JSON-RPC. ~request_child~ sends
+a proxy-owned request and waits for its response; it is used to perform
+OpenCode's internal initialize handshake and to aggregate session lists.
+
+#+begin_src python
+    async def send_child(self, child: Child, message: Dict[str, Any]) -> None:
+        if child.cleaned or child.process is None or child.process.stdin is None:
+            raise RpcError(-32000, "ocbox: project container is not running")
+        payload = json.dumps(
+            message, separators=(",", ":"), ensure_ascii=False
+        ) + "\n"
+        try:
+            child.process.stdin.write(payload.encode("utf-8"))
+            await child.process.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            raise RpcError(-32000, f"ocbox: cannot write to container: {exc}")
+
+    async def request_child(self, child: Child, method: str, params: Any) -> Any:
+        request_id = child.new_local_request_id()
+        loop = asyncio.get_running_loop()
+        future: asyncio.Future = loop.create_future()
+        child.local_requests[request_id] = future
+        message: Dict[str, Any] = {
+            "jsonrpc": "2.0",
+            "id": request_id,
+            "method": method,
+        }
+        if params is not None:
+            message["params"] = params
+        try:
+            await self.send_child(child, message)
+            return await future
+        finally:
+            child.local_requests.pop(request_id, None)
+
+    async def initialize_child(self, child: Child, params: Dict[str, Any]) -> Any:
+        if child.initialized:
+            return child.init_result
+        result = await self.request_child(child, "initialize", params)
+        child.init_result = result
+        child.initialized = True
+        return result
+#+end_src
+
+The reader loop demultiplexes child output. Responses to proxy-owned
+requests resolve futures; responses to client requests are forwarded
+back and, for session creation, used to learn the new session ID. A
+child's own requests to the client are remapped through the proxy so
+they cannot collide with another container's request IDs.
+
+#+begin_src python
+    async def read_child(self, child: Child) -> None:
+        try:
+            while True:
+                line = await child.process.stdout.readline()
+                if not line:
+                    break
+                try:
+                    message = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    log(f"ignoring invalid JSON from container: {exc}")
+                    continue
+                if isinstance(message, dict):
+                    await self.handle_child_message(child, message)
+        except asyncio.CancelledError:
+            pass
+        except Exception as exc:
+            log(f"container reader failed: {exc}")
+        finally:
+            await self.cleanup_child(child)
+
+    async def handle_child_message(
+        self, child: Child, message: Dict[str, Any]
+    ) -> None:
+        if "method" in message:
+            if "id" in message:
+                await self.handle_child_request(child, message)
+            elif message.get("method") == "$/cancel_request":
+                self.forward_child_cancel(child, message)
+            else:
+                write_message(message)
+            return
+
+        request_id = message.get("id")
+        if request_id in child.local_requests:
+            future = child.local_requests.pop(request_id)
+            if not future.done():
+                error = message.get("error")
+                if isinstance(error, dict):
+                    future.set_exception(
+                        RpcError(
+                            int(error.get("code", -32000)),
+                            str(error.get("message", "container error")),
+                            error.get("data"),
+                        )
+                    )
+                else:
+                    future.set_result(message.get("result"))
+            return
+
+        pending = self.pending_client_requests.pop(request_id, None)
+        if pending is not None:
+            owner, method = pending
+            if (
+                owner is child
+                and "result" in message
+                and isinstance(message["result"], dict)
+            ):
+                session_id = message["result"].get("sessionId")
+                if session_id is not None and method in {
+                    "session/new",
+                    "session/load",
+                    "session/resume",
+                    "session/fork",
+                }:
+                    self.session_children[session_id] = child
+        write_message(message)
+
+    async def handle_child_request(
+        self, child: Child, message: Dict[str, Any]
+    ) -> None:
+        proxy_id = self.next_proxy_id()
+        self.child_to_client_requests[proxy_id] = (child, message.get("id"))
+        forwarded = dict(message)
+        forwarded["id"] = proxy_id
+        write_message(forwarded)
+
+    def forward_child_cancel(
+        self, child: Child, message: Dict[str, Any]
+    ) -> None:
+        params = message.get("params")
+        if not isinstance(params, dict):
+            return
+        original_id = params.get("requestId")
+        proxy_id = None
+        for candidate, entry in self.child_to_client_requests.items():
+            owner, original = entry
+            if owner is child and original == original_id:
+                proxy_id = candidate
+                break
+        if proxy_id is None:
+            log(
+                f"ignoring cancel for unknown child request id: "
+                f"{original_id!r}"
+            )
+            return
+        forwarded = dict(message)
+        forwarded_params = dict(params)
+        forwarded_params["requestId"] = proxy_id
+        forwarded["params"] = forwarded_params
+        write_message(forwarded)
+
+    async def handle_client_response(self, message: Dict[str, Any]) -> None:
+        proxy_id = message.get("id")
+        entry = self.child_to_client_requests.pop(proxy_id, None)
+        if entry is None:
+            log(f"ignoring response for unknown request id: {proxy_id!r}")
+            return
+        child, original_id = entry
+        forwarded = dict(message)
+        forwarded["id"] = original_id
+        try:
+            await self.send_child(child, forwarded)
+        except RpcError as exc:
+            log(str(exc))
+#+end_src
+
+When a child exits, fail any requests still waiting on it and remove its
+sessions and active mapping. ~stop_child~ asks OpenCode to exit by
+closing stdin, escalates to terminate/kill if needed, and then lets the
+cleanup function remove any temporary control directory.
+
+#+begin_src python
+    async def cleanup_child(self, child: Child) -> None:
+        if child.cleaned:
+            return
+        child.cleaned = True
+
+        for future in list(child.local_requests.values()):
+            if not future.done():
+                future.set_exception(
+                    RpcError(-32000, "ocbox: project container exited")
+                )
+        child.local_requests.clear()
+
+        if self.project_children.get(child.root) is child:
+            del self.project_children[child.root]
+        for session_id, owner in list(self.session_children.items()):
+            if owner is child:
+                del self.session_children[session_id]
+        for request_id, pending in list(self.pending_client_requests.items()):
+            owner, method = pending
+            if owner is child:
+                del self.pending_client_requests[request_id]
+                try:
+                    write_message(
+                        error_response(
+                            request_id,
+                            -32000,
+                            f"ocbox: container for {child.root} exited",
+                        )
+                    )
+                except Exception:
+                    pass
+        for proxy_id, entry in list(self.child_to_client_requests.items()):
+            owner, original_id = entry
+            if owner is child:
+                del self.child_to_client_requests[proxy_id]
+
+        if child.process is not None:
+            try:
+                await child.process.wait()
+            except Exception:
+                pass
+        if child.cleanup_dir is not None:
+            try:
+                child.cleanup_dir.cleanup()
+            except Exception as exc:
+                log(f"cannot remove control directory: {exc}")
+            child.cleanup_dir = None
+
+    async def stop_child(self, child: Child) -> None:
+        process = child.process
+        if process is None:
+            return
+        try:
+            if process.stdin is not None and not process.stdin.is_closing():
+                process.stdin.close()
+        except Exception:
+            pass
+        try:
+            await asyncio.wait_for(process.wait(), timeout=5)
+        except asyncio.TimeoutError:
+            try:
+                process.terminate()
+            except ProcessLookupError:
+                pass
+            try:
+                await asyncio.wait_for(process.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                try:
+                    await process.wait()
+                except Exception:
+                    pass
+        if child.reader_task is not None and not child.reader_task.done():
+            try:
+                await asyncio.wait_for(
+                    asyncio.shield(child.reader_task), timeout=5
+                )
+            except Exception:
+                child.reader_task.cancel()
+        await self.cleanup_child(child)
+#+end_src
+
+The initial ~initialize~ request arrives before any project directory.
+For that handshake, and for rare global auth requests, the proxy asks a
+short-lived base container for OpenCode's real response, then stops it.
+Each project container performs its own internal initialize handshake
+with the same client parameters before receiving session requests.
+
+#+begin_src python
+    async def spawn_control_child(self) -> Child:
+        os.makedirs(state_root_dir(), exist_ok=True)
+        tmpdir = tempfile.TemporaryDirectory(
+            prefix="ocbox-acp-control-", dir=state_root_dir()
+        )
+        root = os.path.join(tmpdir.name, "root")
+        state = os.path.join(tmpdir.name, "state")
+        os.makedirs(root, exist_ok=True)
+        try:
+            child = await self.spawn_child(root, "base", state, control=True)
+        except Exception:
+            tmpdir.cleanup()
+            raise
+        child.cleanup_dir = tmpdir
+        return child
+
+    async def handle_initialize(
+        self, message: Dict[str, Any], params: Dict[str, Any]
+    ) -> None:
+        self.initialize_params = params
+        child = await self.spawn_control_child()
+        try:
+            result = await self.initialize_child(child, params)
+        finally:
+            try:
+                await self.stop_child(child)
+            except Exception as exc:
+                log(f"failed to stop control container: {exc}")
+        write_message(
+            {"jsonrpc": "2.0", "id": message.get("id"), "result": result}
+        )
+
+    async def handle_global_request(
+        self, message: Dict[str, Any], params: Dict[str, Any]
+    ) -> None:
+        if self.initialize_params is None:
+            raise RpcError(-32000, "ocbox: ACP initialize has not been received")
+        method = message.get("method")
+        child = await self.spawn_control_child()
+        try:
+            await self.initialize_child(child, self.initialize_params)
+            result = await self.request_child(child, method, params)
+        finally:
+            try:
+                await self.stop_child(child)
+            except Exception as exc:
+                log(f"failed to stop control container: {exc}")
+        write_message(
+            {"jsonrpc": "2.0", "id": message.get("id"), "result": result}
+        )
+#+end_src
+
+Choose or create a project container. The profile is read once when the
+container starts; if ~.ocbox~ changes later, the running container is
+kept so existing sessions survive. A new agent launch picks up the new
+profile.
+
+#+begin_src python
+    async def get_project_child(self, cwd: Any) -> Child:
+        if not isinstance(cwd, str) or not os.path.isabs(cwd):
+            raise RpcError(-32602, "cwd must be an absolute path")
+        root = find_git_root(cwd)
+        profile = read_profile(root)
+        async with self.project_lock:
+            child = self.project_children.get(root)
+            if child is not None and not child.cleaned:
+                if child.profile != profile:
+                    log(
+                        f"reusing {root} with profile {child.profile}; "
+                        f"restart the agent to use {profile}"
+                    )
+                return child
+            if self.initialize_params is None:
+                raise RpcError(
+                    -32000, "ocbox: ACP initialize has not been received"
+                )
+            os.makedirs(state_root_dir(), exist_ok=True)
+            child = await self.spawn_child(
+                root, profile, state_dir_for(root)
+            )
+            try:
+                await self.initialize_child(child, self.initialize_params)
+            except Exception:
+                await self.stop_child(child)
+                raise
+            self.project_children[root] = child
+            return child
+
+    async def forward_client_request(
+        self, child: Child, message: Dict[str, Any], method: str
+    ) -> None:
+        request_id = message.get("id")
+        self.pending_client_requests[request_id] = (child, method)
+        try:
+            await self.send_child(child, message)
+        except Exception:
+            self.pending_client_requests.pop(request_id, None)
+            raise
+#+end_src
+
+Requests carrying a project directory choose a container first. Other
+session requests are routed by their session ID. ~session/list~ with no
+directory aggregates the active project containers; without a directory
+the proxy cannot know about projects that have never been opened.
+
+#+begin_src python
+    async def handle_client_request(self, message: Dict[str, Any]) -> None:
+        request_id = message.get("id")
+        method = message.get("method")
+        params = message.get("params")
+        if params is None:
+            params = {}
+        if not isinstance(params, dict):
+            write_message(error_response(request_id, -32602, "invalid params"))
+            return
+        try:
+            await self.dispatch_client_request(message, method, params)
+        except RpcError as exc:
+            write_message(
+                error_response(request_id, exc.code, exc.message, exc.data)
+            )
+        except Exception as exc:
+            log(f"request failed: {exc}")
+            write_message(error_response(request_id, -32603, f"ocbox: {exc}"))
+
+    async def dispatch_client_request(
+        self, message: Dict[str, Any], method: str, params: Dict[str, Any]
+    ) -> None:
+        if method == "initialize":
+            await self.handle_initialize(message, params)
+            return
+
+        if method in {
+            "session/new",
+            "session/load",
+            "session/resume",
+            "session/fork",
+        }:
+            child = await self.get_project_child(params.get("cwd"))
+            session_id = params.get("sessionId")
+            if (
+                method in {"session/load", "session/resume", "session/fork"}
+                and session_id is not None
+            ):
+                self.session_children[session_id] = child
+            await self.forward_client_request(child, message, method)
+            return
+
+        if method == "session/list":
+            cwd = params.get("cwd")
+            if cwd is not None:
+                child = await self.get_project_child(cwd)
+                await self.forward_client_request(child, message, method)
+            else:
+                await self.handle_session_list(message, params)
+            return
+
+        if method in {"authenticate", "logout", "auth/status"}:
+            await self.handle_global_request(message, params)
+            return
+
+        session_id = params.get("sessionId")
+        child = (
+            self.session_children.get(session_id)
+            if session_id is not None
+            else None
+        )
+        if child is None:
+            raise RpcError(
+                -32602, f"ocbox: no container for session {session_id!r}"
+            )
+        await self.forward_client_request(child, message, method)
+
+    async def handle_session_list(
+        self, message: Dict[str, Any], params: Dict[str, Any]
+    ) -> None:
+        request_id = message.get("id")
+        children = [
+            child
+            for child in self.project_children.values()
+            if not child.cleaned
+        ]
+        if not children:
+            write_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": request_id,
+                    "result": {"sessions": []},
+                }
+            )
+            return
+        if len(children) == 1:
+            await self.forward_client_request(
+                children[0], message, "session/list"
+            )
+            return
+
+        results = await asyncio.gather(
+            *(
+                self.request_child(child, "session/list", params)
+                for child in children
+            ),
+            return_exceptions=True,
+        )
+        sessions: List[Any] = []
+        last_error: Optional[Exception] = None
+        for result in results:
+            if isinstance(result, Exception):
+                last_error = result
+                continue
+            if isinstance(result, dict):
+                sessions.extend(result.get("sessions", []))
+        if last_error is not None and not sessions:
+            raise last_error
+        write_message(
+            {
+                "jsonrpc": "2.0",
+                "id": request_id,
+                "result": {"sessions": sessions},
+            }
+        )
+#+end_src
+
+Client notifications are simpler: cancels go to the container handling
+the original request, and session notifications go to the container
+owning that session.
+
+#+begin_src python
+    async def handle_client_notification(
+        self, message: Dict[str, Any]
+    ) -> None:
+        method = message.get("method")
+        params = message.get("params")
+        if not isinstance(params, dict):
+            params = {}
+
+        if method == "$/cancel_request":
+            request_id = params.get("requestId")
+            pending = self.pending_client_requests.get(request_id)
+            if pending is not None:
+                try:
+                    await self.send_child(pending[0], message)
+                except RpcError as exc:
+                    log(str(exc))
+            return
+
+        session_id = params.get("sessionId")
+        child = (
+            self.session_children.get(session_id)
+            if session_id is not None
+            else None
+        )
+        if child is None:
+            if len(self.project_children) == 1:
+                child = next(iter(self.project_children.values()))
+            else:
+                log(
+                    f"ignoring notification {method!r} for unknown session "
+                    f"{session_id!r}"
+                )
+                return
+        try:
+            await self.send_child(child, message)
+        except RpcError as exc:
+            log(str(exc))
+#+end_src
+
+Finally, read newline-delimited JSON-RPC from the client, route each
+request/notification/response, and shut down every child when the
+client closes stdin or the process exits.
+
+#+begin_src python
+    async def run(self) -> None:
+        loop = asyncio.get_running_loop()
+        reader = asyncio.StreamReader(limit=MAX_MESSAGE_BYTES)
+        protocol = asyncio.StreamReaderProtocol(reader)
+        await loop.connect_read_pipe(lambda: protocol, sys.stdin.buffer)
+        try:
+            while True:
+                line = await reader.readline()
+                if not line:
+                    break
+                try:
+                    message = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    log(f"ignoring invalid JSON from client: {exc}")
+                    continue
+                if not isinstance(message, dict):
+                    continue
+                if "method" in message:
+                    if "id" in message:
+                        await self.handle_client_request(message)
+                    else:
+                        await self.handle_client_notification(message)
+                else:
+                    await self.handle_client_response(message)
+        finally:
+            await self.shutdown()
+
+    async def shutdown(self) -> None:
+        children: List[Child] = []
+        seen = set()
+        for child in self.project_children.values():
+            if id(child) not in seen:
+                seen.add(id(child))
+                children.append(child)
+        await asyncio.gather(
+            *(self.stop_child(child) for child in children),
+            return_exceptions=True,
+        )
+
+
+def main() -> int:
+    try:
+        asyncio.run(Proxy().run())
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+#+end_src
+
+* Environment file
+
+Create =~/.config/ocbox/env=; make it read/writable by me only.
+
+#+begin_src shell :results none
+mkdir -p ~/.config/ocbox
+touch ~/.config/ocbox/env
+chmod 600 ~/.config/ocbox/env
+#+end_src
+
+Content should look like...
+
+#+begin_example
+OPENROUTER_API_KEY=sk-or-...
+#+end_example
+
+* Prepare the =ocbox= script
+
+Make both scripts executable. Symlink =ocbox= to =~/.local/bin=.
+
+#+begin_src shell :results none
+chmod +x ~/agent_sandbox/bin/ocbox ~/agent_sandbox/bin/ocbox-acp-proxy
+ln -s ~/agent_sandbox/bin/ocbox ~/.local/bin/ocbox
+#+end_src
+
+* OpenCode config
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/opencode-config/opencode.json :mkdirp yes
+:END:
+
+#+begin_src json
+{
+    "$schema": "https://opencode.ai/config.json"
+}
+#+end_src
+
+* JetBrains IDE ACP settings
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/.jetbrains/acp.json
+:END:
+
+#+begin_src json
+{
+    "default_mcp_settings": {},
+    "agent_servers": {
+        "OpenCode (ocbox)": {
+            "command": "/home/tar/.local/bin/ocbox",
+            "args": ["acp"],
+            "use_idea_mcp": false,
+            "use_custom_mcp": true
+        }
+    }
+}
+#+end_src
