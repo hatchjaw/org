@@ -1,9 +1,9 @@
 #+title: A Sample-Synchronous Distributed Audio System for Spatial and Immersive Applications
-#+subtitle: Résumé
+#+subtitle: Résumé Étendu
 #+author: Thomas Albert Rushton
 #+date:
 #+options: toc:nil num:nil
-#+export_file_name: out/résumé
+#+export_file_name: out/résumé-étendu
 #+latex_class: article
 #+latex_class_options: [11pt,a4paper]
 #+latex_header: \usepackage[margin=2cm]{geometry}

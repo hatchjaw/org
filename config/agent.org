@@ -54,10 +54,22 @@ Run as root.
 USER root
 #+end_src
 
-Install fundamental packages.
+Install fundamental packages, including common shell tools agents rely
+on: Bash for scripts, curl and jq for HTTP/JSON work, fd for finding
+files, and less for interactive shells.
 
 #+begin_src dockerfile
-RUN apk add --no-cache git ripgrep ca-certificates make python3
+RUN apk add --no-cache \
+    bash \
+    ca-certificates \
+    curl \
+    fd \
+    git \
+    jq \
+    less \
+    make \
+    python3 \
+    ripgrep
 #+end_src
 
 The container runs as my uid with no password entry, so give it a
@@ -103,6 +115,13 @@ RUN apk add --no-cache py3-pip \
     && ln -s /opt/platformio/bin/pio /usr/local/bin/pio
 #+end_src
 
+Store PlatformIO's toolchains inside the already-mounted OpenCode data
+directory so they persist per project without a separate volume.
+
+#+begin_src dockerfile
+ENV PLATFORMIO_CORE_DIR=/home/ocbox/.local/share/opencode/platformio
+#+end_src
+
 * Docker Compose
 :PROPERTIES:
 :HEADER-ARGS: :tangle ~/agent_sandbox/compose.yml :mkdirp yes
@@ -142,17 +161,21 @@ Remove caps the agent doesn't need; stop processes gaining privileges.
   security_opt: ["no-new-privileges:true"]
 #+end_src
 
-Copy the OpenRouter API key from environment. Set the container TERM
-environment variable. Set the home dir for the container.
+Copy the OpenRouter API key from environment. Set a usable terminal
+and home directory. Point git at the read-only container gitconfig so
+commits have an identity without exposing my host git configuration.
 
 #+begin_src compose
   environment:
     - OPENROUTER_API_KEY
-    - TERM=xterm-256color ocbox
+    - TERM=xterm-256color
     - HOME=/home/ocbox
+    - GIT_CONFIG_GLOBAL=/home/ocbox/.gitconfig
 #+end_src
 
 Set up volume mounts. ~./opencode-config~ lives in ~/agent_sandbox~.
+The OpenCode config, global agent instructions and container gitconfig
+are mounted read-only. 
 
 #+begin_src compose
   volumes:
@@ -160,6 +183,8 @@ Set up volume mounts. ~./opencode-config~ lives in ~/agent_sandbox~.
     - ${OCBOX_STATE}/data:/home/ocbox/.local/share/opencode
     - ${OCBOX_STATE}/config:/home/ocbox/.config/opencode
     - ./opencode-config/opencode.json:/home/ocbox/.config/opencode/opencode.json:ro
+    - ./opencode-config/AGENTS.md:/home/ocbox/.config/opencode/AGENTS.md:ro
+    - ./opencode-config/gitconfig:/home/ocbox/.gitconfig:ro
 #+end_src
 
 ** Services
@@ -193,8 +218,8 @@ version of OpenCode.
 #+end_src
 
 Other services extend ~base~ so they inherit the shared settings and
-build arguments, then override the image, target and any extra volumes.
-Compose's ~extends~ appends sequence fields, unlike a YAML anchor merge.
+build arguments, then override the image and target. Compose's
+~extends~ appends sequence fields, unlike a YAML anchor merge.
 
 *** Org mode
 
@@ -216,8 +241,6 @@ Compose's ~extends~ appends sequence fields, unlike a YAML anchor merge.
     image: ocbox/teensy:${OPENCODE_VERSION:?set OPENCODE_VERSION in .env}
     build:
       target: teensy
-    volumes:
-      - ${OCBOX_STATE}/platformio:/home/ocbox/.platformio
 #+end_src
 
 * OCBox
@@ -258,6 +281,233 @@ Export user ID and group.
 
 #+begin_src shell
 export OCBOX_UID="$(id -u)" OCBOX_GID="$(id -g)"
+#+end_src
+
+The script also has a few host-side inspection and maintenance
+commands. They share the same Compose command and placeholder variables
+so they work even when run outside a project.
+
+=ocbox help= prints a compact command summary, including the
+environment variables that change where the script looks for files.
+
+#+begin_src shell
+usage() {
+    cat <<'EOF'
+Usage: ocbox [command] [args...]
+
+Without a command, run OpenCode in the current project's container;
+extra args are passed through to opencode.
+
+Commands:
+  build [args...]    Build the Compose images
+  shell [args...]    Run a shell in the project's container
+  acp                Run the host-side ACP proxy for editor clients
+  profiles           List available container profiles
+  state              Show project root, workdir, profile and state dir
+  doctor             Check host prerequisites and configuration
+  ps [args...]       Show containers for the ocbox Compose project
+  clean              Remove stopped or exited ocbox containers
+  help               Show this help
+
+Environment:
+  OCBOX_PROFILE      Override the profile from <project root>/.ocbox
+  OCBOX_DIR          Locate the ocbox checkout (default: ~/agent_sandbox)
+  OCBOX_ENV          Locate the env file (default: ~/.config/ocbox/env)
+EOF
+}
+#+end_src
+
+Some commands need to parse the Compose file without a project
+directory, so ~compose_placeholders~ supplies harmless placeholder
+paths when the real ~OCBOX_ROOT~ and friends are not set yet.
+
+#+begin_src shell
+compose_placeholders() {
+    env \
+        OCBOX_ROOT="${OCBOX_ROOT:-/tmp}" \
+        OCBOX_STATE="${OCBOX_STATE:-/tmp}" \
+        OCBOX_WORKDIR="${OCBOX_WORKDIR:-/tmp}" \
+        "${COMPOSE[@]}" "$@"
+}
+#+end_src
+
+=ocbox profiles= asks Compose which services exist in =compose.yml=.
+Those service names are the valid profiles for ~.ocbox~ and
+~OCBOX_PROFILE~, so the list stays in sync with the Compose file.
+
+#+begin_src shell
+list_profiles() {
+    compose_placeholders config --services
+}
+#+end_src
+
+Profile names are checked twice: first against a conservative
+alphanumeric pattern so a leading hyphen can never be treated as a
+Compose option, then against the actual service list from
+~list_profiles~. This gives a clear error for typos instead of letting
+Compose fail later with an unknown-service message.
+
+#+begin_src shell
+validate_profile() {
+    local profile="$1"
+    local source="$2"
+    local services
+    local available
+    if [[ ! "$profile" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
+        echo "ocbox: invalid profile in $source: $profile" >&2
+        return 1
+    fi
+    if ! services="$(list_profiles)"; then
+        echo "ocbox: could not read profiles from $BOX/compose.yml" >&2
+        return 1
+    fi
+    if ! grep -qxF -- "$profile" <<< "$services"; then
+        available="$(tr '\n' ' ' <<< "$services")"
+        available="${available% }"
+        echo "ocbox: unknown profile in $source: $profile" >&2
+        echo "ocbox: available profiles: $available" >&2
+        return 1
+    fi
+}
+#+end_src
+
+=ocbox doctor= checks the host prerequisites the script needs: Docker,
+Docker Compose, git, Python for the ACP proxy, the private env file and
+its permissions, a writable state directory, and whether the Compose
+file parses. It reports each check and exits non-zero if any check
+fails; a missing env file is only a warning.
+
+#+begin_src shell
+run_doctor() {
+    local failed=0
+    local mode=""
+    local services=""
+
+    if command -v docker >/dev/null 2>&1; then
+        echo "ok: docker found"
+    else
+        echo "FAIL: docker not found" >&2
+        failed=1
+    fi
+
+    if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+        echo "ok: docker compose available"
+    else
+        echo "FAIL: docker compose not available" >&2
+        failed=1
+    fi
+
+    if command -v git >/dev/null 2>&1; then
+        echo "ok: git found"
+    else
+        echo "FAIL: git not found" >&2
+        failed=1
+    fi
+
+    if command -v python3 >/dev/null 2>&1; then
+        echo "ok: python3 found"
+    else
+        echo "FAIL: python3 not found (needed for ocbox acp)" >&2
+        failed=1
+    fi
+
+    if [[ -f "$ENVF" ]]; then
+        mode="$(stat -c '%a' "$ENVF" 2>/dev/null || true)"
+        if [[ -n "$mode" && "$mode" != "600" && "$mode" != "400" ]]; then
+            echo "warn: $ENVF has mode $mode (recommended: 600)" >&2
+        else
+            echo "ok: $ENVF exists"
+        fi
+    else
+        echo "warn: $ENVF not found (needed for OPENROUTER_API_KEY)" >&2
+    fi
+
+    if mkdir -p "$STATE_ROOT" 2>/dev/null && [[ -w "$STATE_ROOT" ]]; then
+        echo "ok: state directory $STATE_ROOT is writable"
+    else
+        echo "FAIL: state directory $STATE_ROOT is not writable" >&2
+        failed=1
+    fi
+
+    if [[ -f "$BOX/compose.yml" ]]; then
+        if services="$(list_profiles 2>&1)"; then
+            echo "ok: $BOX/compose.yml parses"
+        else
+            echo "FAIL: $BOX/compose.yml does not parse:" >&2
+            echo "$services" >&2
+            failed=1
+        fi
+    else
+        echo "FAIL: $BOX/compose.yml not found" >&2
+        failed=1
+    fi
+
+    return "$failed"
+}
+#+end_src
+
+=ocbox ps= shows the containers belonging to the Compose project and
+passes any extra arguments through to ~docker compose ps~, for example
+~ocbox ps -a~.
+
+=ocbox clean= removes containers with the Compose project label
+~ocbox~ that are stopped, created or dead. It leaves running agent
+containers alone.
+
+#+begin_src shell
+clean_containers() {
+    local status
+    local id
+    local ids=()
+    if ! docker ps >/dev/null 2>&1; then
+        echo "ocbox: cannot reach Docker" >&2
+        return 1
+    fi
+    for status in created exited dead; do
+        while IFS= read -r id; do
+            if [[ -n "$id" ]]; then
+                ids+=("$id")
+            fi
+        done < <(docker ps -aq \
+            --filter "label=com.docker.compose.project=ocbox" \
+            --filter "status=$status")
+    done
+    if (( ${#ids[@]} == 0 )); then
+        echo "ocbox: no stopped containers"
+        return 0
+    fi
+    docker rm "${ids[@]}"
+}
+#+end_src
+
+Help and host-only commands do not need a project directory, env file
+or profile, so handle them before loading secrets or searching for a
+git root.
+
+#+begin_src shell
+case "${1:-}" in
+    help)
+        usage
+        exit 0
+        ;;
+    profiles)
+        list_profiles
+        exit 0
+        ;;
+    ps)
+        shift
+        compose_placeholders ps "$@"
+        exit 0
+        ;;
+    clean)
+        clean_containers
+        exit 0
+        ;;
+    doctor)
+        run_doctor || exit 1
+        exit 0
+        ;;
+esac
 #+end_src
 
 =ocbox build= is handled early; it builds the images and exits. Use
@@ -304,15 +554,44 @@ of its full path so two projects with the same name don't share state.
 #+begin_src shell
 KEY="$(basename "$ROOT")-$(printf %s "$ROOT" | sha1sum | cut -c1-8)"
 export OCBOX_STATE="$STATE_ROOT/$KEY"
-mkdir -p "$OCBOX_STATE/data" "$OCBOX_STATE/config" "$OCBOX_STATE/platformio"
+mkdir -p "$OCBOX_STATE/data" "$OCBOX_STATE/config"
 touch "$OCBOX_STATE/config/opencode.json"
+touch "$OCBOX_STATE/config/AGENTS.md"
 #+end_src
 
-Pick the toolchain from ~<root>/.ocbox~. Defaults to ~base~.
+Pick the toolchain from ~<project root>/.ocbox~, or from the
+~OCBOX_PROFILE~ environment variable when set. Defaults to ~base~.
+Validate the name against both the conservative pattern and the
+actual Compose service list before it reaches Compose.
 
 #+begin_src shell
 PROFILE=base
-[[ -f "$ROOT/.ocbox" ]] && PROFILE="$(tr -d '[:space:]' < "$ROOT/.ocbox")"
+PROFILE_SOURCE="$ROOT/.ocbox"
+if [[ -n "${OCBOX_PROFILE:-}" ]]; then
+    PROFILE="$OCBOX_PROFILE"
+    PROFILE_SOURCE="OCBOX_PROFILE"
+elif [[ -f "$ROOT/.ocbox" ]]; then
+    PROFILE="$(tr -d '[:space:]' < "$ROOT/.ocbox")"
+    PROFILE="${PROFILE:-base}"
+fi
+validate_profile "$PROFILE" "$PROFILE_SOURCE"
+#+end_src
+
+=ocbox state= prints where the current project's files and state live
+and which profile it resolves to, then exits without starting a
+container.
+
+#+begin_src shell
+if [[ "${1:-}" == state ]]; then
+    shift
+    if (( $# > 0 )); then
+        echo "ocbox: state takes no arguments" >&2
+        exit 2
+    fi
+    printf 'root: %s\nworkdir: %s\nprofile: %s\nstate: %s\n' \
+        "$ROOT" "$OCBOX_WORKDIR" "$PROFILE" "$OCBOX_STATE"
+    exit 0
+fi
 #+end_src
 
 Decide whether to allocate a terminal. If both stdin and stdout are
@@ -337,7 +616,7 @@ ENTRY=(); if [[ "${1:-}" == shell ]]; then shift; ENTRY=(--entrypoint sh); fi
 The compose command.
 
 #+begin_src shell
-exec "${COMPOSE[@]}" run --rm "${TTY[@]}" "${ENTRY[@]}" "$PROFILE" "$@"
+exec "${COMPOSE[@]}" run --rm "${TTY[@]}" "${ENTRY[@]}" -- "$PROFILE" "$@"
 #+end_src
 
 * ACP proxy
@@ -370,6 +649,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -416,7 +696,7 @@ def error_response(
 #+end_src
 
 State directories need the same layout as the shell script, including
-the placeholder for the nested config file mount on Docker
+placeholders for the nested config file mounts on Docker
 Desktop/virtiofs.
 
 #+begin_src python
@@ -430,11 +710,10 @@ def state_root_dir() -> str:
 def prepare_state(state_dir: str) -> None:
     data_dir = os.path.join(state_dir, "data")
     config_dir = os.path.join(state_dir, "config")
-    platformio_dir = os.path.join(state_dir, "platformio")
     os.makedirs(data_dir, exist_ok=True)
     os.makedirs(config_dir, exist_ok=True)
-    os.makedirs(platformio_dir, exist_ok=True)
     Path(os.path.join(config_dir, "opencode.json")).touch(exist_ok=True)
+    Path(os.path.join(config_dir, "AGENTS.md")).touch(exist_ok=True)
 
 
 def state_dir_for(root: str) -> str:
@@ -468,16 +747,30 @@ def find_git_root(cwd: str) -> str:
     return root
 
 
+PROFILE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
+
+
 def read_profile(root: str) -> str:
-    profile_path = os.path.join(root, ".ocbox")
-    if not os.path.isfile(profile_path):
-        return "base"
-    try:
-        content = Path(profile_path).read_text(encoding="utf-8")
-    except OSError as exc:
-        raise RpcError(-32000, f"ocbox: cannot read {profile_path}: {exc}")
-    profile = "".join(ch for ch in content if not ch.isspace())
-    return profile or "base"
+    override = os.environ.get("OCBOX_PROFILE")
+    if override:
+        profile = override
+        source = "OCBOX_PROFILE"
+    else:
+        profile_path = os.path.join(root, ".ocbox")
+        if not os.path.isfile(profile_path):
+            return "base"
+        try:
+            content = Path(profile_path).read_text(encoding="utf-8")
+        except OSError as exc:
+            raise RpcError(-32000, f"ocbox: cannot read {profile_path}: {exc}")
+        profile = "".join(ch for ch in content if not ch.isspace()) or "base"
+        source = profile_path
+    if not PROFILE_PATTERN.fullmatch(profile):
+        raise RpcError(
+            -32000,
+            f"ocbox: invalid profile in {source}: {profile!r}",
+        )
+    return profile
 #+end_src
 
 A ~Child~ represents one running ~docker compose run … opencode acp~
@@ -534,10 +827,56 @@ class Proxy:
         self.child_to_client_requests: Dict[Any, Tuple[Child, Any]] = {}
         self.next_proxy_request_id = 0
         self.project_lock = asyncio.Lock()
+        self.profile_cache: Optional[set[str]] = None
 
     def next_proxy_id(self) -> str:
         self.next_proxy_request_id += 1
         return f"__ocbox_agent_{self.next_proxy_request_id}__"
+
+    async def get_available_profiles(self) -> set[str]:
+        if self.profile_cache is not None:
+            return self.profile_cache
+        env = os.environ.copy()
+        env["OCBOX_ROOT"] = env.get("OCBOX_ROOT") or "/tmp"
+        env["OCBOX_STATE"] = env.get("OCBOX_STATE") or "/tmp"
+        env["OCBOX_WORKDIR"] = env.get("OCBOX_WORKDIR") or "/tmp"
+        env["OCBOX_UID"] = env.get("OCBOX_UID") or str(os.getuid())
+        env["OCBOX_GID"] = env.get("OCBOX_GID") or str(os.getgid())
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "docker",
+                "compose",
+                "--progress",
+                "quiet",
+                "-f",
+                os.path.join(self.box, "compose.yml"),
+                "config",
+                "--services",
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=self.box,
+                env=env,
+            )
+        except OSError as exc:
+            raise RpcError(-32000, f"ocbox: cannot list Compose profiles: {exc}")
+        stdout, stderr = await process.communicate()
+        if process.returncode != 0:
+            message = stderr.decode("utf-8", "replace").strip()
+            raise RpcError(
+                -32000,
+                "ocbox: cannot list Compose profiles: "
+                + (message or "docker compose failed"),
+            )
+        profiles = {
+            line.strip()
+            for line in stdout.decode("utf-8", "replace").splitlines()
+            if line.strip()
+        }
+        if not profiles:
+            raise RpcError(-32000, "ocbox: Compose file defines no profiles")
+        self.profile_cache = profiles
+        return profiles
 
     def compose_command(self, profile: str) -> List[str]:
         return [
@@ -550,6 +889,7 @@ class Proxy:
             "run",
             "--rm",
             "-T",
+            "--",
             profile,
             "acp",
         ]
@@ -910,9 +1250,11 @@ with the same client parameters before receiving session requests.
         )
 #+end_src
 
-Choose or create a project container. The profile is read once when the
-container starts; if ~.ocbox~ changes later, the running container is
-kept so existing sessions survive. A new agent launch picks up the new
+Choose or create a project container. The profile comes from
+~OCBOX_PROFILE~ when set, otherwise ~.ocbox~, and must name a service
+defined in =compose.yml=. The profile is read once when the container
+starts; if ~.ocbox~ changes later, the running container is kept so
+existing sessions survive. A new agent launch picks up the new
 profile.
 
 #+begin_src python
@@ -921,6 +1263,19 @@ profile.
             raise RpcError(-32602, "cwd must be an absolute path")
         root = find_git_root(cwd)
         profile = read_profile(root)
+        profiles = await self.get_available_profiles()
+        if profile not in profiles:
+            source = (
+                "OCBOX_PROFILE"
+                if os.environ.get("OCBOX_PROFILE")
+                else os.path.join(root, ".ocbox")
+            )
+            available = ", ".join(sorted(profiles))
+            raise RpcError(
+                -32000,
+                f"ocbox: unknown profile in {source}: {profile!r} "
+                f"(available: {available})",
+            )
         async with self.project_lock:
             child = self.project_children.get(root)
             if child is not None and not child.cleaned:
@@ -1212,10 +1567,222 @@ ln -s ~/agent_sandbox/bin/ocbox ~/.local/bin/ocbox
 :HEADER-ARGS: :tangle ~/agent_sandbox/opencode-config/opencode.json :mkdirp yes
 :END:
 
+OpenCode reads this as its global config inside the container. The
+~permissions~ array is evaluated in order and the last matching rule
+wins, so broad prompts come first, narrow read-only allowances next,
+and hard denials last.
+
+Start the file and permissions list.
+
 #+begin_src json
 {
-    "$schema": "https://opencode.ai/config.json"
+    "$schema": "https://opencode.ai/config.json",
+    "permissions": [
+#+end_src
+
+** Ask first
+
+Ask before changing files, running arbitrary shell commands, fetching
+URLs, searching the web, or accessing files outside the project.
+
+#+begin_src json
+        { "action": "edit", "resource": "*", "effect": "ask" },
+        { "action": "shell", "resource": "*", "effect": "ask" },
+        { "action": "webfetch", "resource": "*", "effect": "ask" },
+        { "action": "websearch", "resource": "*", "effect": "ask" },
+        { "action": "external_directory", "resource": "*", "effect": "ask" },
+#+end_src
+
+** Routine shell commands
+
+Allow the small set of shell commands I need routinely. Keep these
+exact or narrowly scoped: broad git commands such as ~git diff *~,
+~git log *~, and ~git show *~ can expose secrets or write files through
+options like ~--output~ and ~--ext-diff~.
+
+#+begin_src json
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git diff --stat", "effect": "allow" },
+        { "action": "shell", "resource": "git log --oneline", "effect": "allow" },
+        { "action": "shell", "resource": "ls *", "effect": "allow" },
+        { "action": "shell", "resource": "pwd", "effect": "allow" },
+#+end_src
+
+** Secret files
+
+Block reading environment files and common credential files. The
+~.env.example~ allowance comes after the two env denials so that it
+wins for that one filename under the last-match rule.
+
+#+begin_src json
+        { "action": "read", "resource": "*.env", "effect": "deny" },
+        { "action": "read", "resource": "*.env.*", "effect": "deny" },
+        { "action": "read", "resource": "*.env.example", "effect": "allow" },
+        { "action": "read", "resource": "*authinfo*", "effect": "deny" },
+        { "action": "read", "resource": "*AuthInfo*", "effect": "deny" },
+        { "action": "read", "resource": "*AUTHINFO*", "effect": "deny" },
+        { "action": "read", "resource": "*.pem", "effect": "deny" },
+        { "action": "read", "resource": "*.key", "effect": "deny" },
+        { "action": "read", "resource": "*.p12", "effect": "deny" },
+        { "action": "read", "resource": "*.pfx", "effect": "deny" },
+        { "action": "read", "resource": "*id_rsa*", "effect": "deny" },
+        { "action": "read", "resource": "*id_ed25519*", "effect": "deny" },
+        { "action": "read", "resource": "*id_ecdsa*", "effect": "deny" },
+        { "action": "read", "resource": "*credentials.json", "effect": "deny" },
+#+end_src
+
+** Destructive commands
+
+Hard-deny dangerous git operations, common destructive shell forms,
+output-writing git options, and privilege escalation. These patterns
+cover common variants rather than every shell spelling; anything not
+matched still falls back to the broad ~ask~ rule above.
+
+#+begin_src json
+        { "action": "shell", "resource": "git push *", "effect": "deny" },
+        { "action": "shell", "resource": "git -C * push *", "effect": "deny" },
+        { "action": "shell", "resource": "git -c * push *", "effect": "deny" },
+        { "action": "shell", "resource": "git *--output*", "effect": "deny" },
+        { "action": "shell", "resource": "git *--ext-diff*", "effect": "deny" },
+        { "action": "shell", "resource": "git reset *--hard*", "effect": "deny" },
+        { "action": "shell", "resource": "git -C * reset *--hard*", "effect": "deny" },
+        { "action": "shell", "resource": "git clean *", "effect": "deny" },
+        { "action": "shell", "resource": "git -C * clean *", "effect": "deny" },
+        { "action": "shell", "resource": "git -c * clean *", "effect": "deny" },
+        { "action": "shell", "resource": "rm -rf *", "effect": "deny" },
+        { "action": "shell", "resource": "rm -fr *", "effect": "deny" },
+        { "action": "shell", "resource": "rm -r -f *", "effect": "deny" },
+        { "action": "shell", "resource": "rm -f -r *", "effect": "deny" },
+        { "action": "shell", "resource": "rm --recursive --force *", "effect": "deny" },
+        { "action": "shell", "resource": "rm --force --recursive *", "effect": "deny" },
+        { "action": "shell", "resource": "sudo *", "effect": "deny" },
+        { "action": "shell", "resource": "/usr/bin/sudo *", "effect": "deny" },
+        { "action": "shell", "resource": "/bin/sudo *", "effect": "deny" }
+    ],
+#+end_src
+
+** Disable updates
+
+Because the OpenCode version is pinned in the Docker image.
+
+#+begin_src json
+    "update": "disable",
+#+end_src
+
+** Disable session sharing
+
+#+begin_src json
+    "share": "disabled",
+#+end_src
+
+** Shell
+
+#+begin_src json
+    "shell": "/bin/bash",
+#+end_src
+
+** Snapshots
+
+Keep undo/revert snapshots available.
+
+#+begin_src json
+    "snapshots": true,
+#+end_src
+
+** Instructions
+
+#+begin_src json
+    "instructions": ["/home/ocbox/.config/opencode/AGENTS.md"],
+#+end_src
+
+** Watcher ignores
+
+Avoid watching generated build outputs, etc.
+
+#+begin_src json
+    "watcher": {
+        "ignore": [
+            ".git/**",
+            "node_modules/**",
+            ".pio/**",
+            "out/**",
+            "ltximg/**",
+            "**/images/gen/**",
+            "*.aux"
+        ]
+    }
 }
+#+end_src
+
+* Global AGENTS.md
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/opencode-config/AGENTS.md :mkdirp yes
+:END:
+
+Global starter instructions for OpenCode in every project. This file
+is mounted read-only at ~/home/ocbox/.config/opencode/AGENTS.md~ and
+named in the OpenCode config's ~instructions~ array. Project-local
+~AGENTS.md~ files should override these defaults with repository-specific
+commands and conventions.
+
+#+begin_src markdown
+# Global agent instructions
+
+Follow the project's own `AGENTS.md` and contributing docs first.
+These are defaults for working inside the `ocbox` container.
+
+## Environment
+- Work only inside the project directory mounted at its host path.
+  Use `/tmp` for scratch files.
+- This is a disposable, unprivileged sandbox. Do not try to access the
+  host, use `sudo`, or escape the container.
+- The project `git` metadata is writable; never edit `.git/hooks`,
+  `.git/config`, or other files that could affect host-side commands.
+
+## Working style
+- Check `git status` before editing and preserve existing changes.
+- Read relevant code and tests before proposing changes.
+- Keep changes focused; avoid unrelated refactors and do not touch
+  generated, vendored, or build output files unless asked.
+- Prefer `rg` and `fd` for searching. Use existing build/test tools in
+  the repository.
+- Run relevant tests, linters or builds after changes and report the
+  exact commands and outcomes.
+- Ask before destructive or ambiguous operations, and state any
+  assumptions or remaining risks.
+
+## Safety and communication
+- Never print, copy, or exfiltrate secrets, API keys, tokens, or
+  credentials. Do not add them to files.
+- Do not attempt to push, force-push, reset `--hard`, or delete
+  untracked files.
+- Be concise. Summarise what changed and how it was verified.
+#+end_src
+
+* Global git config
+:PROPERTIES:
+:HEADER-ARGS: :tangle ~/agent_sandbox/opencode-config/gitconfig :mkdirp yes
+:END:
+
+A minimal read-only git configuration for the container, separate from
+my host git config so signing keys and credential helpers are not
+exposed. It is tangled to ~~/agent_sandbox/opencode-config/gitconfig~,
+mounted at ~/home/ocbox/.gitconfig~, and selected through
+~GIT_CONFIG_GLOBAL~.
+
+#+begin_src gitconfig
+[user]
+    name = Tommy Rushton
+    email = hatchjaw@users.noreply.github.com
+
+[commit]
+    gpgsign = false
+
+[core]
+    pager = cat
+
+[init]
+    defaultBranch = main
 #+end_src
 
 * JetBrains IDE ACP settings

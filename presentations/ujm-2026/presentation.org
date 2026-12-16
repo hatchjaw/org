@@ -20,8 +20,8 @@
 
 * About This Presentation                                          :noexport:
 
-This =org= file describes my slides for a presentation at Politecnico
-di Torino.
+This =org= file describes my slides for a presentation at Université
+Jean Monnet, Saint-Étienne, for Romain's /Invited Researchers Day/.
 
 ** Dependencies
 
