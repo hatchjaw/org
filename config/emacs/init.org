@@ -1549,6 +1549,9 @@ in that mode.
 
 (use-package json-mode
   :ensure t)
+
+(use-package fish-mode
+  :ensure t)
 #+end_src
 
 ** LSP

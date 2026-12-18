@@ -1,0 +1,90 @@
+#+title: Fish config
+#+property: header-args :tangle ~/.config/fish/config.fish
+
+* Interactive config
+
+#+begin_src fish
+if status is-interactive
+#+end_src
+
+** Greeting
+
+Disable the greeting.
+
+#+begin_src fish
+    set -g fish_greeting
+#+end_src
+
+** Replay
+
+Use =replay= (~fisher install jorgebucaran/replay.fish~) to load
+=/etc/profile= and set up the default ~PATH~.
+
+#+begin_src fish
+    if type -q replay
+        replay source /etc/profile
+    end
+#+end_src
+
+** Pyenv
+
+#+begin_src fish
+    if command -q pyenv
+        pyenv init - | source
+        pyenv virtualenv-init - | source
+    end
+#+end_src
+
+** PlatformIO
+
+Add PlatformIO to ~PATH~. Ugh, if it's already there, remove it and
+re-add it. (fish is inheriting it from somewhere.)
+
+#+begin_src fish
+    if set -l index (contains -i ~/.platformio/penv/bin $PATH)
+        set -e PATH[$index]
+    end
+    fish_add_path -aP ~/.platformio/penv/bin
+#+end_src
+
+** Cargo
+
+Add cargo to ~PATH~.
+
+#+begin_src fish
+    fish_add_path -aP ~/.cargo/bin
+#+end_src
+
+** Set default editor
+
+Use Emacs.
+
+#+begin_src fish
+    set -gx EDITOR /usr/bin/emacs
+    set -gx VISUAL /usr/bin/emacs
+#+end_src
+
+** End interactive section
+
+#+begin_src fish
+end
+#+end_src
+
+* Plugin installation
+
+On a new system, tangle this file and run =fish_install_plugins= once in
+fish, then restart the shell. Run =tide configure= if Tide's prompt setup
+has not started automatically.
+
+#+begin_src fish
+function fish_install_plugins
+    if not type -q fisher
+        curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
+        fisher install jorgebucaran/fisher
+        or return 1
+    end
+    fisher install jorgebucaran/replay.fish
+    or return 1
+    fisher install IlanCosman/tide@v6
+end
+#+end_src

@@ -1,0 +1,44 @@
+#+title: Alacritty config
+#+property: header-args :tangle ~/.config/alacritty/alacritty.toml
+
+TOML config for Alacritty \ge 0.13. (Pre-0.13 config was YAML.)
+
+* Fonts
+
+#+begin_src toml
+[font]
+size = 11.0
+
+[font.bold]
+family = "Blex Mono Nerdfont"
+
+[font.bold_italic]
+family = "Blex Mono Nerdfont"
+
+[font.italic]
+family = "Blex Mono Nerdfont"
+
+[font.normal]
+family = "Blex Mono Nerdfont"
+#+end_src
+
+* Window
+
+Add padding and spread additional padding evenly around the terminal
+content.
+
+#+begin_src toml
+[window]
+padding = {x=10, y=10}
+dynamic_padding = true
+#+end_src
+
+* Selection
+
+When set to true, selected text will be copied to the primary
+clipboard immediately.
+
+#+begin_src toml
+[selection]
+save_to_clipboard = true
+#+end_src
