@@ -1,4 +1,4 @@
-#+title: A Sample-Synchronous Distributed Audio System for Spatial and Immersive Applications
+#+title: Système audio distribué à synchronisation d'échantillons pour des applications spatiales et immersives
 #+subtitle: Résumé Étendu
 #+author: Thomas Albert Rushton
 #+date:

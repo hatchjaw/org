@@ -603,14 +603,14 @@ through untouched.
 TTY=(); { [[ -t 0 && -t 1 ]] || TTY=(-T); }
 #+end_src
 
-If running ~ocbox shell~, get a plain shell inside the container instead
-of opencode. Net effect:
+If running ~ocbox shell~, start Bash inside the container instead of
+OpenCode. Net effect:
 - ~ocbox~ runs ~opencode~ (the TUI)
 - ~ocbox acp~ runs the per-project ACP proxy.
-- ~ocbox shell~ runs ~sh~.
+- ~ocbox shell~ runs ~bash~.
 
 #+begin_src shell
-ENTRY=(); if [[ "${1:-}" == shell ]]; then shift; ENTRY=(--entrypoint sh); fi
+ENTRY=(); if [[ "${1:-}" == shell ]]; then shift; ENTRY=(--entrypoint /bin/bash); fi
 #+end_src
 
 The compose command.

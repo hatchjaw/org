@@ -532,6 +532,45 @@ Define some colours and some node and line styles.
 }
 #+end_src
 
+*** Driving Function
+
+#+begin_src latex
+\tikzset{
+  secsrc/.pic = {
+    \draw[thick, black!50, rotate = 45] (-#1,0) -- (#1,0);
+    \draw[thick, black!50, rotate = 45] (0,-#1) -- (0, #1);
+  },
+  intersectingSecsrc/.pic = {
+    \draw[thick, rotate = 45] (-#1,0) -- (#1,0);
+    \draw[thick, rotate = 45] (0,-#1) -- (0, #1);
+  },
+  drivingFunction/.pic={
+    % Virtual sound source
+    \node [circle, draw=audioColour, fill=audioColour!50, thick]
+    (primary) at (0, 0) {};
+
+    \node [below right=-1mm and -1mm of primary] {\(\hat{s}_{\text{in}, k}\)};
+
+    \draw (-4, 3.5) -- (4, 3.5);
+
+    \draw [thick, audioColour, dashed] (-4, 0) arc [radius=4, start angle=180, end angle=0];
+
+    \draw [dotted] (0, 0) -- (0, 3.5) node [midway, right=1mm] {\(y_{k}\)};
+    \draw [dotted, red] (0, 0) -- (-1.95, 3.5) node [midway, left=1mm] {\(r_{k}\)};
+
+    \pic at (-1.95, 3.5) {intersectingSecsrc=5pt};
+    \node at (-2.1, 3.8) {\(\mathbf{x}\)};
+
+    \pic at (-3, 3.5) {secsrc=5pt};
+    \pic at (-0.9, 3.5) {secsrc=5pt};
+    \pic at (.15, 3.5) {secsrc=5pt};
+    \pic at (1.2, 3.5) {secsrc=5pt};
+    \pic at (2.25, 3.5) {secsrc=5pt};
+    \pic at (3.3, 3.5) {secsrc=5pt};
+  }
+}
+#+end_src
+
 ** HOA
 
 #+begin_src latex
@@ -845,7 +884,7 @@ Multisensory Experience Lab @ AAU Copenhagen, 64-channel WFS
 
 [[./images/ccrma-stage.png]]
 
-CCRMA Stage, Stanford USA, 64-channel HOA
+CCRMA Stage, Stanford U.S.A., 64-channel HOA
 
 ** Motivation
 :PROPERTIES:
@@ -855,7 +894,7 @@ CCRMA Stage, Stanford USA, 64-channel HOA
 #+attr_org: :width 250
 [[./images/virginia-cube.jpg]]
 
-/The Cube/ @ Virginia Tech, 134.6 system
+/The Cube/ @ Virginia Tech, U.S.A., 134.6 system
 
 ** Motivation
 :PROPERTIES:
@@ -865,7 +904,7 @@ CCRMA Stage, Stanford USA, 64-channel HOA
 [[./images/eichler-hall.jpg]]
 
 143.2 Ambisonics installation at Eichler Hall, Michigan State
-University, MI, USA.
+University, MI, U.S.A.
 
 ** Motivation
 :PROPERTIES:
@@ -902,7 +941,7 @@ University, MI, USA.
 
 [[./images/empac-wfs.png]]
 
-558.18 EMPAC WFS system at the Rensselaer Polytechnic Institute, NY, USA.
+EMPAC 558.18 WFS system at the Rensselaer Polytechnic Institute, NY, U.S.A.
 
 ** Motivation
 :PROPERTIES:
@@ -923,7 +962,7 @@ WellenFeld H 104, TU Berlin, 2700 loudspeakers
 [[./images/sphere1.jpg]]
 [[./images/sphere2.jpg]]
 
-"The Sphere", Las Vegas, U.S.A; 167,000 loudspeakers
+"The Sphere", Las Vegas, U.S.A.; 167,000 loudspeakers
 
 ** Centralised spatial audio systems
 :PROPERTIES:
@@ -1054,7 +1093,8 @@ WellenFeld H 104, TU Berlin, 2700 loudspeakers
 #+RESULTS:
 [[file:./images/gen/asyncwfs.png]]
 
-If devices are not synchronised, the synthesised soundfield will be destroyed.
+If distributed devices are not synchronised, the synthesised
+soundfield will be destroyed.
 
 * Time exchange and synchronicity
 :PROPERTIES:
@@ -1064,10 +1104,8 @@ If devices are not synchronised, the synthesised soundfield will be destroyed.
 ** Asynchronicity and clock drift
 
 #+ATTR_REVEAL: :frag (appear)
-- If our hardware modules aren't synchronised, any spatial audio
-  effect we attempt will be ruined.
 - No two digital systems run at the same rate.
-- We need some mechanism for time exchange.
+- We need some mechanism for /time exchange/.
 
 ** IEEE 1588 Precision Time Protocol
 :PROPERTIES:
@@ -1211,8 +1249,6 @@ For example for \(a_{n} = -1750 \text{ns}\)
   for all capable devices on the network.
 - The server reads its PTP /follow-up/ packets for timestamps to add to
   out-going audio packets.
-- Depending on OS, may entail configuring network settings to allow
-  reading on /privileged/ network ports, i.e. those below 1024.
 
 ** The time authority
 :PROPERTIES:
@@ -1473,6 +1509,19 @@ the reference frame, i.e., 1\micro{}s @ 48 kHz.
 :reveal_extra_attr: data-auto-animate
 :END:
 
+#+header: :exports results :results file raw :file "./images/gen/driving-function.png"
+#+header: :imagemagick t :iminoptions -density 600 :imoutoptions -geometry 2000 -flatten :fit t
+#+header: :headers '("\\usepackage{emeraudeFigs}")
+#+begin_src latex :eval no-export
+\begin{tikzpicture}
+  \pic{drivingFunction};
+\end{tikzpicture}
+#+end_src
+#+attr_org: :width 200
+#+attr_html: :width 500
+#+RESULTS:
+[[file:./images/gen/driving-function.png]]
+
 #+ATTR_REVEAL: :frag (appear)
 - WFS can be parellelised because per-loudspeaker delays are independent.
 - Assume a linear speaker array.
@@ -1511,6 +1560,9 @@ the reference frame, i.e., 1\micro{}s @ 48 kHz.
 :PROPERTIES:
 :reveal_extra_attr: data-auto-animate
 :END:
+
+#+attr_html: :width 500
+[[./images/spherical-harmonics.png]]
 
 #+ATTR_REVEAL: :frag (appear)
 - HOA can be parallelised because each row of the decoder matrix
@@ -1729,5 +1781,6 @@ Ananas driving a third order HOA system at Grame CNCM, Villeurbanne.
 #+begin_example
 Local Variables:
 org-latex-compiler: "xelatex"
+org-re-reveal-pdfseparatefragments: nil
 End:
 #+end_example
