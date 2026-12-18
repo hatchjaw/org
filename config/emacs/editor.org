@@ -1,0 +1,18 @@
+#+title: Emacs editor wrapper
+#+property: header-args :tangle ~/.local/bin/emacs-editor :mkdirp yes :tangle-mode (identity #o755) :shebang "#!/bin/sh"
+
+* Wrapper
+
+Prefer a GUI frame when attached to a running Emacs server in a graphical
+session, otherwise use a terminal frame. If no server is running, launch
+standalone terminal Emacs.
+
+#+begin_src sh
+if emacsclient -e 't' >/dev/null 2>&1; then
+    if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+        exec emacsclient -c "$@"
+    fi
+    exec emacsclient -t "$@"
+fi
+exec emacs -nw "$@"
+#+end_src

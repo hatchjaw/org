@@ -57,11 +57,13 @@ Add cargo to ~PATH~.
 
 ** Set default editor
 
-Use Emacs.
+Use terminal Emacs: attach to a running Emacs server, preferring a GUI
+frame when a graphical display is available and a terminal frame
+otherwise. If no server is running, start standalone terminal Emacs.
 
 #+begin_src fish
-    set -gx EDITOR /usr/bin/emacs
-    set -gx VISUAL /usr/bin/emacs
+    set -gx EDITOR "$HOME/.local/bin/emacs-editor"
+    set -gx VISUAL "$HOME/.local/bin/emacs-editor"
 #+end_src
 
 ** End interactive section
@@ -73,8 +75,8 @@ end
 * Plugin installation
 
 On a new system, tangle this file and run =fish_install_plugins= once in
-fish, then restart the shell. Run =tide configure= if Tide's prompt setup
-has not started automatically.
+fish, then restart the shell. Then configure Tide as described in the
+next section.
 
 #+begin_src fish
 function fish_install_plugins
@@ -86,5 +88,24 @@ function fish_install_plugins
     fisher install jorgebucaran/replay.fish
     or return 1
     fisher install IlanCosman/tide@v6
+end
+#+end_src
+
+* Tide configuration
+
+On a new system, tangle this file, run =fish_install_plugins= as above,
+then run =fish_configure_tide= to set up the prompt in a single command.
+
+To regenerate the ~tide configure...~ command, run ~tide configure~ and
+enter ~p~ at the end of the process to generate a new command to paste
+here.
+
+#+begin_src fish
+function fish_configure_tide
+    if not type -q tide
+        echo 'Tide is not installed. Run fish_install_plugins and restart fish first.' >&2
+        return 1
+    end
+    tide configure --auto --style=Classic --prompt_colors='True color' --classic_prompt_color=Dark --show_time='24-hour format' --classic_prompt_separators=Angled --powerline_prompt_heads=Sharp --powerline_prompt_tails=Flat --powerline_prompt_style='Two lines, character' --prompt_connection=Dotted --powerline_right_prompt_frame=No --prompt_connection_andor_frame_color=Darkest --prompt_spacing=Sparse --icons='Many icons' --transient=No
 end
 #+end_src

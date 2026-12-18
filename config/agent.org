@@ -245,12 +245,8 @@ build arguments, then override the image and target. Compose's
 
 * OCBox
 :PROPERTIES:
-:HEADER-ARGS: :tangle ~/agent_sandbox/bin/ocbox :mkdirp yes :noeval
+:HEADER-ARGS: :tangle ~/agent_sandbox/bin/ocbox :mkdirp yes :shebang "#!/usr/bin/env bash" :noeval
 :END:
-
-#+begin_src shell
-#!/usr/bin/env bash
-#+end_src
 
 Stop on errors, unset variables and failed pipes so it can't carry on
 half-configured.
@@ -621,7 +617,7 @@ exec "${COMPOSE[@]}" run --rm "${TTY[@]}" "${ENTRY[@]}" -- "$PROFILE" "$@"
 
 * ACP proxy
 :PROPERTIES:
-:HEADER-ARGS: :tangle ~/agent_sandbox/bin/ocbox-acp-proxy :mkdirp yes :noeval
+:HEADER-ARGS: :tangle ~/agent_sandbox/bin/ocbox-acp-proxy :mkdirp yes :shebang "#!/usr/bin/env python3" :noeval
 :END:
 
 JetBrains starts ACP agents in its cache directory, then sends the
@@ -630,12 +626,11 @@ the ACP client and OpenCode. It answers the initial handshake, then
 starts one container per project using that project's ~.ocbox~ profile
 and normal per-project state.
 
-Start with the shebang, imports, and message size limit. ACP messages can
+Start with imports and the message size limit. ACP messages can
 contain images or embedded context, so the default pipe buffer limit is
 far too small.
 
 #+begin_src python
-#!/usr/bin/env python3
 """Host-side ACP proxy for ocbox.
 
 The proxy waits for an ACP client to identify the project directory in
@@ -1555,10 +1550,9 @@ OPENROUTER_API_KEY=sk-or-...
 
 * Prepare the =ocbox= script
 
-Make both scripts executable. Symlink =ocbox= to =~/.local/bin=.
+Symlink =ocbox= to =~/.local/bin=.
 
 #+begin_src shell :results none
-chmod +x ~/agent_sandbox/bin/ocbox ~/agent_sandbox/bin/ocbox-acp-proxy
 ln -s ~/agent_sandbox/bin/ocbox ~/.local/bin/ocbox
 #+end_src
 

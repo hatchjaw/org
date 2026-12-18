@@ -40,6 +40,16 @@ For more config, see [[file:early-init.org][early init]].
         ("gnu" . 10)))
 #+end_src
 
+* Server
+
+Expose the running GUI Emacs so terminal clients can connect to it.
+
+#+begin_src emacs-lisp
+(require 'server)
+(unless (server-running-p)
+  (server-start))
+#+end_src
+
 * Global behaviour
 
 ** Visual line mode
