@@ -10,6 +10,8 @@
 #+latex_header: \usepackage{microtype}
 #+latex_header: \pagestyle{empty}
 #+latex_header: \usepackage{ebgaramond-maths}
+#+latex_header: \hypersetup{unicode,colorlinks,citecolor=black,filecolor=black,linkcolor=black,urlcolor=black}
+#+cite_export: biblatex
 
 Malgré l’intérêt considérable qu’ils suscitent tant dans le monde de
 la recherche que dans l’industrie, les systèmes de spatialisation
@@ -23,7 +25,7 @@ création sonore et de la réalité virtuelle, notamment en raison des
 difficultés techniques et des coûts associés à la mise en œuvre de
 techniques de synthèse de champs sonores telles que la synthèse de
 fronts d’onde (Wave Field Synthesis, WFS) et l’ambisonie d’ordre
-supérieur (Higher-Order Ambisonics, HOA).
+supérieur (Higher Order Ambisonics, HOA).
 
 Cette thèse présente une architecture modulaire et extensible de
 spatialisation sonore distribuée, fondée sur l’utilisation de
@@ -45,3 +47,196 @@ sur le réseau, dans le respect de contraintes temps réel
 strictes. Cette infrastructure distribuée et précisément synchronisée
 permet ainsi l’exécution parallèle d’algorithmes de spatialisation
 sonore.
+
+* Introduction et problématique
+
+Les systèmes de spatialisation sonore à grande échelle suscitent un
+intérêt croissant dans la création sonore, les lieux de diffusion, les
+musées et la réalité virtuelle et augmentée. Ils demeurent toutefois
+difficilement accessibles : les interfaces audio multicanales et les
+ressources de calcul nécessaires à la synthèse de champs sonores
+favorisent des installations centralisées, souvent liées à un site
+unique et propriétaires. La complexité technique et le coût de ces
+systèmes constituent un frein à leur exploration, y compris sur le
+plan de la recherche : la dimension sonore de l’expérience immersive
+reste relativement peu étudiée\nbsp[cite:@serafinReflections2020]. Pour
+une institution ou un praticien qui envisage un tel investissement,
+les questions de flexibilité, d’obsolescence et de propriété
+s’ajoutent aux difficultés de mise en œuvre et d’intégration dans les
+pratiques existantes.
+
+Pourtant, les éléments techniques nécessaires à une alternative
+existent : plateformes audio embarquées performantes et peu coûteuses,
+réseaux Ethernet standard, bibliothèques et langages ouverts pour le
+traitement numérique du signal. La limitation n’est donc pas
+uniquement financière. Elle réside aussi dans la conception d’un
+système modulaire, extensible et suffisamment précis dans le temps
+pour mettre en œuvre des techniques telles que la WFS et l'HOA. Des
+systèmes distribués ont déjà été proposés pour la musique en réseau et
+la spatialisation sonore\nbsp[cite:@gabrielliNetworked2012;
+@devonportDistribution2019; @bellochPerformance2021;
+@carpentierCosteffective2026], et la faisabilité d’une implémentation
+à faible coût reposant sur des microcontrôleurs a été
+établie\nbsp[cite:@rushtonMicrocontrollerbased2023].  À notre
+connaissance, aucune étude systématique n’a toutefois été consacrée à
+la viabilité d’un tel système pour des applications temporellement
+critiques, où la synchronisation entre modules est essentielle.
+
+Cette thèse explore cette voie en adoptant une approche distribuée du
+calcul des algorithmes de synthèse de champs sonores. L’objectif est
+de rendre ces techniques plus accessibles sous une forme modulaire,
+extensible et à faible coût, en répartissant le traitement sur un
+réseau de dispositifs embarqués synchronisés plutôt que de le confier
+à une machine centrale. Les travaux décrits dans cette thèse abordent
+les questions de recherche suivantes.
+
+** QR1
+
+/Comment un réseau de dispositifs peut-il être utilisé pour créer un
+système audio distribué adapté à la gestion d’installations de
+spatialisation sonore évolutives ?/
+
+** QR2
+
+/Comment un tel système peut-il être conçu et configuré de manière à
+maintenir une synchronisation entre les clients ?/
+
+** QR3
+
+/Quels nouveaux usages peut-on trouver pour des réseaux évolutifs de
+dispositifs audio ? À quelles fins la parallélisation des algorithmes
+de traitement numérique du signal peut-elle être appliquée de manière
+générale ?/
+
+** Contributions
+
+Guidées par ces questions, les contributions de cette thèse sont les
+suivantes :
+
+- une suite de protocoles réseau pour la transmission des flux audio
+  et des données de contrôle, la découverte et l’énumération des
+  dispositifs, et la synchronisation ;
+- des interfaces de contrôle intégrées à une DAW pour la synthèse de
+  champs sonores ;
+- des micrologiciels pour microcontrôleurs dédiés aux applications
+  temporellement critiques, incluant des algorithmes de récupération
+  de l’horloge audio et de détermination des instants de restitution ;
+- des algorithmes de synthèse de champs sonores parallélisés.
+
+La thèse propose en outre une approche de programmation différentiable
+dans le langage Faust, développée comme contribution complémentaire.
+
+* Contexte et positionnement
+
+Un système audio en réseau doit concilier deux régimes temporels
+difficilement compatibles. Un signal audionumérique est constitué
+d’échantillons prélevés à intervalle régulier, typiquement 48 000
+fois par seconde, dont la restitution doit respecter des échéances
+strictes : un échantillon manquant ou retardé produit un clic ou une
+discontinuité audible\nbsp[cite:@mcclellanSignal2003]. Un réseau à
+commutation de paquets, à l’inverse, fragmente l’information en
+datagrammes dont l’ordre, le délai et même l’arrivée ne sont pas
+garantis. La constitution des paquets impose un compromis : des blocs
+courts limitent la latence mais multiplient les en-têtes et
+sollicitent le réseau ; des blocs longs réduisent ce surcoût mais
+augmentent l’attente, la gigue et l’impact d’une perte. Les protocoles
+de transport sans connexion comme UDP (User Datagram Protocol),
+souvent associés à Ethernet, privilégient la ponctualité sur la
+fiabilité et rendent nécessaire une synchronisation temporelle
+explicite\nbsp[cite:@schiavoniAlternatives2013].
+
+Les premiers travaux sur l’audio sur IP visaient surtout la téléphonie
+et l’intelligibilité. La musique en réseau a déplacé l’exigence vers
+la fidélité et la faible latence, notamment avec SoundWIRE et
+JackTrip, qui associent UDP à des mécanismes de tampon et de
+contrôle\nbsp[cite:@chafeSimplified2000; @caceresJackTrip2010]. UDP
+autorise également la diffusion multipoint (/multicast/), essentielle
+lorsqu’un même flux doit alimenter un grand nombre de sorties. Dans le
+secteur industriel, Dante, adossé au PTP (Precision Time Protocol,
+IEEE 1588), s’est imposé comme standard de fait, mais demeure
+propriétaire. Le PTP peut atteindre une précision inférieure à la
+microseconde lorsqu’il s’appuie sur un estampillage matériel, mais les
+équipements réseau à faible coût en sont généralement
+dépourvus\nbsp[cite:@edisonIEEE15882002; @correllDesign2005]. Les normes
+ouvertes AVB (Audio Video Bridging) et AES67 couvrent des fonctions
+comparables, au prix d’une complexité et d’exigences matérielles qui
+limitent leur emploi sur les plateformes embarquées à faible
+coût\nbsp[cite:@bakkerIntroduction2014; @ieeeIEEE2011;
+@hildebrandAES6720132014].
+
+En matière de spatialisation sonore, deux familles de techniques
+poursuivent des objectifs différents. Les approches fondées sur le
+niveau ou le retard intercanal, comme le panoramique vectoriel, et la
+reproduction binaurale par fonctions de transfert associées à la tête
+(Head-Related Transfer Function, HRTF) exploitent les différences
+interaurales perçues. Elles restent économes en canaux, mais leur
+efficacité dépend d’une position ou d’une orientation d’écoute
+privilégiée, ce qui les adapte mal aux installations collectives où le
+public se déplace\nbsp[cite:@nicolSound2017; @ahrensAnalytic2012]. Les
+techniques physiques cherchent au contraire à reconstruire le champ
+sonore : la WFS synthétise des fronts d’onde en retardant et filtrant
+le signal délivré à chaque source secondaire selon le principe de
+Huygens\nbsp[cite:@berkhoutAcoustic1993], tandis que l’HOA décompose le
+champ en harmoniques sphériques et le reconstruit avec au moins
+\((M+1)^{2}\) haut-parleurs pour un ordre
+\(M\)\nbsp[cite:@zotterAmbisonics2019]. Leur zone d’écoute est plus
+étendue, mais elles exigent un grand nombre de canaux, un maillage
+dense pour limiter le repliement spatial et une synchronisation
+précise des sorties.
+
+Les installations de référence illustrent le coût de cette densité. Le
+système WFS de 64 canaux d’Aalborg repose sur un ordinateur central et
+des convertisseurs audionumériques
+multicanaux\nbsp[cite:@graniGestural2016], tandis que le système de
+l’université technique de Berlin, avec plus de 800 canaux répartis sur
+une grappe de calcul, reste un équipement spécifique à son
+bâtiment\nbsp[cite:@baalmanRenewed2007]. Les estimations publiées situent
+l’électronique de l’ordre de 150 à 250 € par canal, avant
+haut-parleurs et infrastructure, et les solutions commerciales à
+grande échelle demeurent majoritairement propriétaires. Même lorsqu’un
+traitement distribué est employé, il ne remet donc pas nécessairement
+en cause l’exclusivité économique ni la dépendance au site.
+
+Plusieurs travaux ont néanmoins exploré une distribution du traitement
+et des approches frugales. Des projets de musique en réseau et
+d’acoustique distribuée ont montré la faisabilité de systèmes
+répartis\nbsp[cite:@gabrielliNetworked2012], et des architectures dédiées
+à la spatialisation ont utilisé AVB ou des grappes de calcul
+graphique, au prix de matériels coûteux ou d’une synchronisation
+limitée à l’ordre de la milliseconde\nbsp[cite:@devonportDistribution2019;
+@bellochPerformance2021]. D’autres propositions réduisent franchement
+le coût : des modules à base de Raspberry
+Pi\nbsp[cite:@carpentierCosteffective2026], le système WFS frugal Space
+Bar programmé en Faust\nbsp[cite:@michonMaking2023] et OTTOsonics, dont un
+ensemble de 24 canaux revient à environ 2 600
+€\nbsp[cite:@mitterhuberOttosonics2022].  Ces démarches restent toutefois
+soit dépourvues d’une synchronisation fine, soit liées à une
+technologie ou à une technique particulière, comme AVB ou la seule
+HOA. Le positionnement de cette thèse découle de cette lacune :
+concevoir un système ouvert, modulaire et à faible coût, fondé sur des
+réseaux et des protocoles standard, capable de diffuser en multicast
+et de maintenir une synchronisation temporelle stricte pour des
+applications WFS et HOA.
+
+* Architecture du système distribué
+
+* Échange temporel et synchronisation
+
+* Algorithmes de spatialisation distribués
+
+* Contribution complémentaire : différentiabilité en Faust
+
+* Discussion, limites et perspectives
+
+#+print_bibliography: :title Références
+
+* Local variables                                                  :noexport:
+
+#+begin_example
+Local Variables:
+ispell-local-dictionary: "fr_FR"
+End:
+
+Local Words: Wave Field Synthesis ambisonie Higher Order Ambisonics
+Local Words: WFS HOA PTP Precision Time Protocol DAW
+#+end_example

@@ -78,7 +78,7 @@ create them root-owned.
 
 #+begin_src dockerfile
 RUN addgroup -g "${OCBOX_GID}" ocbox \
-    && adduser -D -u "${OCBOX_UID}" -G ocbox -h /home/ocbox -s /bin/sh ocbox \
+    && adduser -D -u "${OCBOX_UID}" -G ocbox -h /home/ocbox -s /bin/bash ocbox \
     && mkdir -p /home/ocbox/.config/opencode \
     /home/ocbox/.local/share/opencode \
     /home/ocbox/.local/state \
@@ -170,6 +170,7 @@ commits have an identity without exposing my host git configuration.
     - OPENROUTER_API_KEY
     - TERM=xterm-256color
     - HOME=/home/ocbox
+    - SHELL=/bin/bash
     - GIT_CONFIG_GLOBAL=/home/ocbox/.gitconfig
 #+end_src
 
