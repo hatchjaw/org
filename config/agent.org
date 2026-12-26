@@ -69,6 +69,7 @@ RUN apk add --no-cache \
     less \
     make \
     python3 \
+    py3-pip \
     ripgrep
 #+end_src
 
@@ -108,8 +109,7 @@ Install PlatformIO in a virtual environment so it doesn't touch Alpine's
 system Python.
 
 #+begin_src dockerfile
-RUN apk add --no-cache py3-pip \
-    && python3 -m venv /opt/platformio \
+RUN python3 -m venv /opt/platformio \
     && /opt/platformio/bin/pip install --no-cache-dir platformio \
     && ln -s /opt/platformio/bin/platformio /usr/local/bin/platformio \
     && ln -s /opt/platformio/bin/pio /usr/local/bin/pio

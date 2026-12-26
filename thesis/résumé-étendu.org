@@ -11,7 +11,11 @@
 #+latex_header: \pagestyle{empty}
 #+latex_header: \usepackage{ebgaramond-maths}
 #+latex_header: \hypersetup{unicode,colorlinks,citecolor=black,filecolor=black,linkcolor=black,urlcolor=black}
+#+latex_header: \usepackage{inconsolata}
+#+latex_header: \usepackage[noabbrev]{cleveref}
+#+latex_header: \usetikzlibrary{positioning, arrows.meta, calc, fit, backgrounds}
 #+cite_export: biblatex
+#+latex_header_extra: \usepackage[]{./résumé}
 
 Malgré l’intérêt considérable qu’ils suscitent tant dans le monde de
 la recherche que dans l’industrie, les systèmes de spatialisation
@@ -48,11 +52,249 @@ strictes. Cette infrastructure distribuée et précisément synchronisée
 permet ainsi l’exécution parallèle d’algorithmes de spatialisation
 sonore.
 
+* LaTeX setup                                                      :noexport:
+:PROPERTIES:
+:header-args: :tangle résumé.sty :results silent :noeval
+:END:
+
+Define some colours and some node and line styles.
+
+#+begin_src latex
+\definecolor{ctrlColour}{HTML}{479955}
+\definecolor{audioColour}{HTML}{4077D6}
+\definecolor{usbColour}{HTML}{D63E3E}
+
+\pgfdeclarelayer{background}
+\pgfdeclarelayer{foreground}
+\pgfsetlayers{background,main,foreground}
+
+\tikzset{
+  device/.style={draw, fill=black!10, rounded corners=1mm, inner xsep=1.5mm, align=center},
+  ctrl/.style={densely dotted, ctrlColour, line width=.2mm},
+  ctrlArrow/.style={ctrl, -{Triangle[open]}},
+  acn/.style={-{Stealth}, audioColour, densely dashdotted},
+  audio/.style={-{Stealth}, audioColour},
+  ptp/.style={{Triangle}-{Triangle}},
+  usb/.style={{Triangle[open]}-{Triangle[open]}, usbColour},
+  legend/.style={font=\tiny\itshape},
+  module/.style={device, fill=ctrlColour!35, font={\scriptsize}, transform shape},
+  authority/.style={device, fill=usbColour!35}
+}
+#+end_src
+
+** System overview
+
+#+begin_src latex
+\tikzset{
+  systemOverview/.pic={
+    \node (auth) [authority] at (0, 0) {Autorité\\temporelle};
+    \node (switch) [device, above=5mm of auth, inner xsep=5mm]
+          {Commutateur};
+    \node (server) [device, below=5mm of auth, inner xsep=10mm]
+          {Serveur};
+    \node (module0) [module, above=8mm of switch, xshift=-10mm] {T41};
+    \node (moduleN) [module, above=8mm of switch, xshift=10mm] {T41};
+    \node [above=8mm of switch] {\(\cdots\)};
+
+    % PTP between authority and switch
+    \draw [ptp] (auth.north) -- (switch.south);
+
+    % PTP between switch and modules
+    \coordinate (m0ptp) at ([xshift=-2mm]module0.south);
+    \coordinate (m0ctrl) at ([xshift=2mm]module0.south);
+    \coordinate (mNptp) at ([xshift=-2mm]moduleN.south);
+    \coordinate (mNctrl) at ([xshift=2mm]moduleN.south);
+    \draw [ptp] (switch.north -| m0ptp) -- (m0ptp);
+    \draw [ptp] (switch.north -| mNptp) -- (mNptp);
+
+    % USB audio
+    \draw [usb] ([xshift=-4mm]auth.south) --
+    ([xshift=-4mm]server.north);
+
+    % PTP follow-up from authority to server
+    \draw [-{Triangle}] ([xshift=4mm]auth.south) --
+    ([xshift=4mm]server.north);
+
+    % Audio from server to switch
+    \draw [audio] ([xshift=-12.5mm]server.north) --
+    ([xshift=-12.5mm]switch.south);
+
+    % Ctrl from server to switch
+    \draw [ctrlArrow] ([xshift=12.5mm]server.north) --
+    ([xshift=12.5mm]switch.south);
+
+    % Audio from switch to modules
+    \draw [audio] (switch.north -| module0.south) -- (module0.south);
+    \draw [audio] (switch.north -| moduleN.south) -- (moduleN.south);
+
+    % Ctrl from switch to modules
+    \draw [ctrlArrow] (switch.north -| m0ctrl) -- (m0ctrl);
+    \draw [ctrlArrow] (switch.north -| mNctrl) -- (mNctrl);
+
+    \matrix [draw, ampersand replacement=\&] at (3.75, 0) {
+    \draw [ctrlArrow] (0,0) -- (.5,0); \& \node [legend] {Données de contrôle (UDP)}; \\
+    \draw [audio] (0,0) -- (.5,0); \& \node [legend] {Audio (UDP)}; \\
+    \draw [-{Triangle[open]}, usbColour] (0,0) -- (.5,0); \& \node [legend] {Audio USB}; \\
+    \draw [-{Triangle}] (0,0) -- (.5,0); \& \node [legend] {PTP}; \\
+  };
+  }
+}
+#+end_src
+
+** Audio server
+
+#+begin_src latex
+\tikzset{
+  rounded/.style={draw, rounded corners=1mm},
+  server/.pic={
+    % Place procloop at origin
+    \node (procloop) [draw, align=center, fill=white] at (0,0)
+          {Boucle de\\traitement};
+    \node (write) [draw, above right=5mm and 3cm of procloop, fill=green!20]
+          {Écriture};
+    \node (notify) [draw, below=3mm of write, fill=white] {Notification};
+    \begin{pgfonlayer}{foreground}
+      \node (convert) [draw, below=8mm of notify, fill=white] {Conversion};
+    \end{pgfonlayer}
+    \node (pad1) [inner sep=0pt] at ([yshift=.3cm] convert.north) {};
+    \node (read) [draw, fit=(convert)(pad1), fill=blue!20] {};
+    \node [anchor=north, inner sep=1mm] at (read.north) {Lecture};
+    \node (packet) [draw, above right=0cm and 3.2cm of notify, fill=white] {Paquet};
+    \begin{pgfonlayer}{foreground}
+      \node (write2) [draw, below=8mm of packet, fill=red!20] {Écriture};
+    \end{pgfonlayer}
+    \node (pad2) [inner sep=0mm] at ([yshift=.3cm] write2.north) {};
+    \node (socket) [draw, fit=(write2)(pad2), inner xsep=7mm, fill=white] {};
+    \node [anchor=north, inner sep=1mm] at (socket.north)
+          {\footnotesize{Socket multicast}};
+
+    % Fit processor around procloop
+    \begin{pgfonlayer}{background}
+      \node (processor) [rounded, fit=(procloop), inner xsep=5mm, inner ysep=12mm, fill=green!20] {};
+      \node [anchor=north, inner sep=1mm] at (processor.north)
+            {Processeur audio};
+      \node (fifo) [rounded, fit=(write)(notify)(read), inner xsep=5mm, inner ysep=5mm, fill=orange!20]
+            {};
+      \node [anchor=north, inner sep=1mm] at (fifo.north) {Tampon FIFO};
+      \node (sender) [rounded, fit=(packet)(socket), inner ysep=8mm, fill=blue!20] {};
+      \node [anchor=north, inner sep=1mm] at (sender.north)
+            {Tâche d’émission};
+    \end{pgfonlayer}
+
+    % Outer fit
+    \node (server) [fit=(processor)(fifo)(sender), draw, inner sep=5mm]
+          {};
+    \node [anchor=north west, inner sep=1mm] at (server.north west)
+          {Serveur audio};
+    \node (sources) [anchor=east, align=center] at ([xshift=-10mm]processor.west)
+          {Sources WFS\\ou\\audio encodé en ACN};
+    \node (udp) [anchor=west, align=center]
+          at ($(server.east |- write2.east) + (5mm,0)$)
+          {Paquet UDP vers\\le groupe multicast};
+
+    \draw [-{Triangle}] (sources.east) -- (processor.west);
+    \draw [-{Triangle}] (procloop.east) -| (2.2, 0) |- (write.west);
+    \draw [-{Triangle}] (write.south) -- (notify.north);
+    \draw [-{Triangle}] (notify.south) -- (read.north);
+    \draw [-{Triangle}] (read.east) -| (7.1, 0) |- (packet.west);
+    \draw [-{Triangle}] (packet.south) -- (socket.north);
+    \draw [-{Triangle}] (write2.east) -- (udp.west);
+
+    \coordinate (awaitEnd) at ([yshift=13.35mm]fifo.east);
+    \draw [-{Stealth}] (awaitEnd -| sender.west) --
+    (awaitEnd) node [midway, above=0mm] {\scriptsize{Attente}};
+    \draw [-{Stealth}, dashed] (awaitEnd) -- (notify.east);
+  }
+}
+#+end_src
+
+** Synchronisation
+
+#+begin_src latex
+\tikzset{
+  syncBlock/.style={draw, rounded corners=.6mm, fill=white, align=center,
+                    font=\scriptsize, inner sep=1.1mm},
+  syncStage/.style={draw=black!25, rounded corners=1.5mm, inner sep=0pt},
+  syncLoop/.pic={
+    % Étage 1 : temps réseau
+    \node (auth) [syncBlock] at (-2.55, 0) {Autorité\\PTP};
+    \node (exchange) [syncBlock] at (0, 0)
+          {Échange PTP\\$t_1,\ldots,t_4$};
+    \node (estim) [syncBlock] at (3.0, 0)
+          {Estimation\\$\theta,\delta,\alpha$};
+    \node (pi1) [syncBlock] at (5.7, 0) {PI PTP\\$K_P,K_I$};
+    \node (eth) [syncBlock] at (0, -1.2) {Horloge\\Ethernet};
+
+    % Étage 2 : horloge audio
+    \node (sub) [circle, draw, inner sep=0pt, minimum size=4.5mm,
+                 font=\scriptsize] at (0, -3.55) {$-$};
+    \node (pi2) [syncBlock] at (3.2, -3.55)
+          {PI audio\\$K_{P_\Delta},K_{I_\Delta}$};
+    \node (sum) [circle, draw, inner sep=0pt, minimum size=4.5mm,
+                 font=\scriptsize] at (7.2, -3.55) {$+$};
+    \node (pll) [syncBlock] at (9.15, -3.55) {PLL4 / SAI1};
+
+    % Points de routage
+    \node[inner sep=0pt] (anTurn) at (7.2, 0) {};
+    \node[inner sep=0pt] (anFeed) at (7.2, -1.2) {};
+    \node[inner sep=0pt] (outCorner) at (11.05, -3.55) {};
+    \node[inner sep=0pt] (loopCorner) at (11.05, -4.55) {};
+    \node[inner sep=0pt] (loopReturn) at (0, -4.55) {};
+
+    % Encadrés des deux étages
+    \begin{pgfonlayer}{background}
+      \node (s1content) [fit=(auth)(exchange)(estim)(pi1)(eth)(anFeed),
+                         inner sep=3mm] {};
+      \node (s2content) [fit=(sub)(pi2)(sum)(pll)(outCorner)(loopCorner)(loopReturn),
+                         inner sep=3mm] {};
+    \end{pgfonlayer}
+    \node (s1title) [anchor=south west, inner sep=1pt,
+                     font=\scriptsize\bfseries]
+          at ([yshift=1mm]s1content.north west)
+          {Étage 1 — temps réseau (PTP)};
+    \node (s2title) [anchor=south west, inner sep=1pt,
+                     font=\scriptsize\bfseries]
+          at ([xshift=10mm, yshift=1mm]s2content.north west)
+          {Étage 2 — horloge audio};
+    \begin{pgfonlayer}{background}
+      \node [syncStage, fill=black!3, fit=(s1content)(s1title),
+             inner sep=1mm] {};
+      \node [syncStage, fill=audioColour!8, fit=(s2content)(s2title),
+             inner sep=1mm] {};
+    \end{pgfonlayer}
+
+    % Étage 1
+    \draw [-{Triangle}] (auth.east) -- (exchange.west);
+    \draw [-{Triangle}] (exchange.east) -- (estim.west);
+    \draw [-{Triangle}] (estim.east) -- (pi1.west);
+    \draw [-{Triangle}] (eth.north) -- (exchange.south)
+          node [right=1pt, pos=.45, font=\scriptsize] {$t_2,t_3$};
+    \draw (pi1.east) -- node [above, font=\scriptsize] {$a_n$}
+          (anTurn) -- (anFeed);
+    \fill (anFeed) circle (0.7pt);
+    \draw [-{Triangle}] (anFeed) -- (eth.east);
+    \draw [-{Triangle}] (anFeed) -- (sum.north);
+
+    % Étage 2
+    \draw [-{Triangle}] (eth.south) -- (sub.north)
+          node [right=1pt, pos=.12, font=\scriptsize] {$t_{\mathrm{PTP}}$};
+    \draw [-{Triangle}] (sub.east) -- (pi2.west)
+          node [above, midway, font=\scriptsize] {$\Delta_n$};
+    \draw [-{Triangle}] (pi2.east) -- (sum.west);
+    \draw [-{Triangle}] (sum.east) -- (pll.west);
+    \draw [-{Triangle}] (pll.east) -- (outCorner)
+          node [above, midway, font=\scriptsize] {$\hat{f}_{s,n}$};
+    \draw [-{Triangle}] (outCorner) -- (loopCorner) -- (loopReturn) -- (sub.south);
+    \node [below=1pt, font=\scriptsize] at (5.5, -4.55) {$t_S$};
+  }
+}
+#+end_src
+
 * Introduction et problématique
 
-Les systèmes de spatialisation sonore à grande échelle suscitent un
-intérêt croissant dans la création sonore, les lieux de diffusion, les
-musées et la réalité virtuelle et augmentée. Ils demeurent toutefois
+La création sonore, les lieux de diffusion, les musées, la réalité
+virtuelle et augmentée portent un intérêt croissant aux dispositifs de
+spatialisation sonore à grande échelle. Ceux-ci demeurent toutefois
 difficilement accessibles : les interfaces audio multicanales et les
 ressources de calcul nécessaires à la synthèse de champs sonores
 favorisent des installations centralisées, souvent liées à un site
@@ -130,19 +372,19 @@ dans le langage Faust, développée comme contribution complémentaire.
 
 Un système audio en réseau doit concilier deux régimes temporels
 difficilement compatibles. Un signal audionumérique est constitué
-d’échantillons prélevés à intervalle régulier, typiquement 48 000
-fois par seconde, dont la restitution doit respecter des échéances
+d’échantillons prélevés à intervalle régulier, typiquement 48 000 fois
+par seconde, dont la restitution doit respecter des échéances
 strictes : un échantillon manquant ou retardé produit un clic ou une
-discontinuité audible\nbsp[cite:@mcclellanSignal2003]. Un réseau à
-commutation de paquets, à l’inverse, fragmente l’information en
-datagrammes dont l’ordre, le délai et même l’arrivée ne sont pas
-garantis. La constitution des paquets impose un compromis : des blocs
-courts limitent la latence mais multiplient les en-têtes et
-sollicitent le réseau ; des blocs longs réduisent ce surcoût mais
-augmentent l’attente, la gigue et l’impact d’une perte. Les protocoles
-de transport sans connexion comme UDP (User Datagram Protocol),
-souvent associés à Ethernet, privilégient la ponctualité sur la
-fiabilité et rendent nécessaire une synchronisation temporelle
+discontinuité audible. Un réseau à commutation de paquets, à
+l’inverse, fragmente l’information en datagrammes dont l’ordre, le
+délai et même l’arrivée ne sont pas garantis. La constitution des
+paquets impose un compromis : des blocs courts limitent la latence
+mais multiplient les en-têtes et sollicitent le réseau ; des blocs
+longs réduisent ce surcoût mais augmentent l’attente, la gigue
+(/jitter/) et l’impact d’une perte. Les protocoles de transport sans
+connexion comme UDP (User Datagram Protocol), souvent associés à
+Ethernet, privilégient la ponctualité sur la fiabilité et rendent
+nécessaire une synchronisation temporelle
 explicite\nbsp[cite:@schiavoniAlternatives2013].
 
 Les premiers travaux sur l’audio sur IP visaient surtout la téléphonie
@@ -152,10 +394,10 @@ JackTrip, qui associent UDP à des mécanismes de tampon et de
 contrôle\nbsp[cite:@chafeSimplified2000; @caceresJackTrip2010]. UDP
 autorise également la diffusion multipoint (/multicast/), essentielle
 lorsqu’un même flux doit alimenter un grand nombre de sorties. Dans le
-secteur industriel, Dante, adossé au PTP (Precision Time Protocol,
-IEEE 1588), s’est imposé comme standard de fait, mais demeure
-propriétaire. Le PTP peut atteindre une précision inférieure à la
-microseconde lorsqu’il s’appuie sur un estampillage matériel, mais les
+secteur industriel, Dante, adossé au PTP, s’est imposé comme standard
+de fait, mais demeure propriétaire. Le PTP peut atteindre une
+précision inférieure à la microseconde lorsqu’il s’appuie sur un
+estampillage matériel, mais les
 équipements réseau à faible coût en sont généralement
 dépourvus\nbsp[cite:@edisonIEEE15882002; @correllDesign2005]. Les normes
 ouvertes AVB (Audio Video Bridging) et AES67 couvrent des fonctions
@@ -185,8 +427,8 @@ dense pour limiter le repliement spatial et une synchronisation
 précise des sorties.
 
 Les installations de référence illustrent le coût de cette densité. Le
-système WFS de 64 canaux d’Aalborg repose sur un ordinateur central et
-des convertisseurs audionumériques
+système WFS de 64 canaux de l'université d'Aalborg à Copenhague repose
+sur un ordinateur central et des convertisseurs audionumériques
 multicanaux\nbsp[cite:@graniGestural2016], tandis que le système de
 l’université technique de Berlin, avec plus de 800 canaux répartis sur
 une grappe de calcul, reste un équipement spécifique à son
@@ -220,13 +462,466 @@ applications WFS et HOA.
 
 * Architecture du système distribué
 
+La réponse proposée dans cette thèse, nommée Ananas, répartit le
+calcul sur un réseau de modules embarqués reliés par un commutateur
+Ethernet standard. Chaque module traite deux voies et reçoit un flux
+audio unique diffusé en multicast ; le serveur n’adresse donc pas
+individuellement chaque sortie, et l’ajout d’un module augmente la
+capacité de traitement sans accroître proportionnellement la charge
+réseau. Le système vise ainsi à se comporter, du point de vue de
+l’utilisateur, comme un unique processeur de signal, tout en restant
+modulaire, extensible et compatible avec les outils audionumériques
+usuels (voir cref:fig:system-overview).
+
+#+name: fig:system-overview
+#+caption: Vue d’ensemble du système Ananas : autorité temporelle,
+#+caption: commutateur, serveur audio et modules Teensy 4.1, avec les
+#+caption: échanges PTP, USB, audio et contrôle.
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \pic{systemOverview};
+  \end{tikzpicture}
+\end{figure}
+
+Le choix de la plateforme matérielle a reposé sur le coût, la
+puissance de calcul, la mémoire, la connectivité Ethernet et
+l’aptitude à synchroniser finement l’horloge audio. Parmi les
+plateformes embarquées disponibles, le Teensy 4.1 a été retenu. Pour
+environ 48 € avec ses extensions audio et Ethernet (voir
+cref:fig:teensy), il embarque un microcontrôleur NXP i.MXRT1062
+cadencé à 600 MHz, 1 Mo de mémoire vive et une interface Ethernet
+assurant l’horodatage matériel des messages PTP. Son sous-système
+audio dédié comprend en outre une boucle à verrouillage de phase (PLL,
+/phase-locked loop/) dotée d’un numérateur et d’un diviseur
+fractionnaires de 30 bits, qui autorisent des ajustements de fréquence
+d’échantillonnage de l’ordre du microhertz. Cette résolution fait
+défaut au Raspberry Pi, dont l’horloge audio repose sur un diviseur de
+résolution limitée et ne peut être ajustée avec une précision
+suffisante sans modification matérielle. En contrepartie, cette mémoire
+limite la longueur des lignes de retard, contrainte qui reparaît dans
+les résultats expérimentaux.
+
+#+name: fig:teensy
+#+caption: Module Teensy 4.1 équipé de ses extensions audio et Ethernet,
+#+caption: annoté avec les deux derniers octets de son adresse IP.
+#+attr_latex: :width .4\linewidth
+#+attr_org: :width 250
+[[./images/module.jpeg]]
+
+Le système articule quatre éléments : une autorité temporelle, un
+serveur audio, des modules clients et une suite de protocoles.
+L’autorité temporelle est un Teensy programmé comme interface audio
+USB à 48 kHz et comme autorité PTP. Elle transmet son horloge audio à
+l’ordinateur hôte par USB et une référence temporelle commune aux
+modules par Ethernet, ce qui dispense l’ordinateur hôte de participer
+au réseau PTP. Le serveur audio, écrit en C++ avec JUCE et encapsulé
+dans des greffons CLAP (/Clever Audio Plugin/), reçoit des sources WFS
+monophoniques ou des canaux ambisoniques ACN (Ambisonic Channel
+Numbering). Il les place dans un tampon FIFO (/first-in, first-out/),
+les convertit en entiers de 16 bits entrelacés au format /little-endian/
+(octet de poids faible en premier), puis les transmet dans des paquets
+UDP multicast (voir cref:fig:server). À raison de 16 échantillons par
+canal et par paquet, ce format permet de transporter jusqu’à 44 canaux
+sous la limite de 1500 octets d’une trame Ethernet.
+
+#+name: fig:server
+#+caption: Structure du serveur audio d’Ananas : boucle de traitement,
+#+caption: tampon FIFO, tâche d’émission et socket multicast.
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \pic[scale=0.66, transform shape]{server};
+  \end{tikzpicture}
+\end{figure}
+
+Le protocole audio d’Ananas (Ananas Audio Protocol, AAP) place dans
+chaque paquet un numéro de séquence, un instant de restitution prévu,
+le nombre de canaux et le nombre d’échantillons. Le numéro de séquence
+permet de rétablir l’ordre des paquets, dont l’arrivée désordonnée a
+été observée à forte charge, tandis que l’horodatage, calculé à partir
+des messages PTP et d’un délai de restitution, indique aux modules
+l’instant auquel les échantillons doivent être produits. Deux
+protocoles de description complètent AAP : l’un annonce l’autorité
+temporelle et son état, l’autre permet aux clients de signaler
+périodiquement leur numéro de série, leur micrologiciel, leur
+fréquence d’échantillonnage, leur taux de remplissage du tampon, leur
+état de verrouillage PTP et leur charge processeur, ainsi que leurs
+coordonnées WFS ou les indices des lignes de décodage HOA qui leur
+sont attribués. Ces informations alimentent l’interface de supervision
+des greffons. Les données de contrôle — affectation des modules à des
+paires de haut-parleurs, coordonnées des sources ou coefficients de
+décodage — sont échangées par OSC (/Open Sound Control/) sur UDP, en
+unicast ou en multicast selon le cas.
+
+Sur chaque Teensy, le micrologiciel est écrit en C++ et compilé avec
+PlatformIO.  =AudioSystemManager=, le composant central, pilote la PLL
+audio, l’interface audio et le convertisseur du microcontrôleur. Le
+client réseau, lui, rejoint le groupe multicast, met les paquets en
+tampon, choisit celui qui correspond à l’instant de restitution
+courant, exécute le traitement et écrit deux sorties. Trois variantes
+de micrologiciel client sont utilisées : un client de test sans
+traitement spatial, un module WFS et un module HOA. Les algorithmes
+WFS et HOA sont écrits en Faust et convertis en classes C++ par
+l’outil =faust2ananas= afin d’être intégrés à ce client. Côté station de
+travail, les greffons /AnanasServer/, /AnanasWFS/ et /AnanasHOA/ hébergent
+le serveur et permettent d’affecter les modules, de configurer la
+géométrie de l’ensemble de haut-parleurs et de suivre l’état du réseau
+et la synchronisation du groupe.
+
+Le coût des composants reste modeste et diminue avec le taux
+d’occupation du matériel. Hors haut-parleurs et câbles, un système de
+16 voies — huit modules clients, l’autorité temporelle, un commutateur
+et un ordinateur à 1 000 € — revient à environ 102 € par voie. Avec
+22 modules clients et l’autorité sur un même commutateur à 24 ports,
+soit 44 voies, le coût descend à environ 52 € par voie ; l’ajout d’un
+second commutateur en cascade le porterait à environ 40,50 € par
+voie. Cette progression illustre l’intérêt d’une architecture
+distribuée : la dépense suit l’ajout de deux voies à la fois, sans
+palier majeur lié au nombre de canaux, et le coût par canal se
+rapproche de celui d’un équipement audio courant.
+
 * Échange temporel et synchronisation
+
+Pour que la synthèse de champs sonores soit cohérente, les sorties des
+différents modules doivent être non seulement acheminées, mais aussi
+produites au même instant. En WFS comme en HOA, chaque haut-parleur
+reçoit un signal retardé et filtré par rapport à une origine commune ;
+une dérive d’horloge ou un décalage de restitution entre modules
+modifie la relation de phase entre sources voisines et dégrade le
+front d’onde reconstruit, d’autant plus sensiblement que la fréquence
+est élevée. La synchronisation requise est donc celle de l’échantillon,
+et non une simple synchronisation approximative des diffusions
+sonores\nbsp[cite:@lienhartImportance2003]. L’objectif retenu est
+inférieur à la microseconde, soit environ 5 % d’une période
+d’échantillonnage à 48 kHz ; il est hors de portée d’horloges à quartz
+libres, dont une tolérance de 10 ppm suffit à produire un écart d’un
+échantillon par seconde.
+
+Le protocole PTP fournit la référence temporelle
+commune\nbsp[cite:@edisonIEEE15882002]. Ses messages horodatés, échangés
+périodiquement entre une autorité et chaque client, permettent
+d’estimer le décalage \(\theta\), le délai de propagation \(\delta\) et la
+dérive \(\alpha\) de l’horloge locale ; une première boucle
+proportionnelle-intégrale (PI) asservit l’horloge locale du client à
+celle de l’autorité. Le microcontrôleur i.MXRT1062 des Teensy 4.1
+disposant d’un horodatage matériel PTP, cette régulation atteint une
+précision inférieure à la microseconde, comme sur d’autres
+microcontrôleurs récents\nbsp[cite:@schleusnerSubMicrosecond2024].
+Comme décrit plus haut, l’autorité temporelle émet les messages PTP vers
+les modules à travers le commutateur Ethernet, si bien que le serveur
+audio n’a pas à participer lui-même au réseau PTP (voir
+cref:fig:sync-loop). L’architecture complète de la synchronisation est
+décrite dans deux publications issues de ces
+travaux\nbsp[cite:@rushtonAll2025; @rushtonAnanas2026a].
+
+#+name: fig:sync-loop
+#+caption: Boucle de synchronisation en deux étages : un premier
+#+caption: régulateur PI asservit l’horloge Ethernet du client à
+#+caption: l’autorité temporelle ; le temps PTP résultant, comparé à
+#+caption: l’horloge audio locale, alimente un second PI qui ajuste la
+#+caption: fréquence d’échantillonnage via PLL4/SAI1.
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+    \pic{syncLoop};
+  \end{tikzpicture}
+\end{figure}
+
+La synchronisation PTP règle le temps des interfaces réseau, mais pas
+celui du convertisseur audio. Sur le i.MXRT1062, la fréquence
+d’échantillonnage est produite par la PLL audio dédiée (PLL4) et
+l’interface audio synchrone SAI1 : à 48 kHz, un oscillateur de 24 MHz
+est multiplié puis divisé pour fournir une horloge de 12 288 MHz
+(256 fois la fréquence d’échantillonnage). Le diviseur fractionnaire
+de la PLL permet des ajustements de l’ordre du microhertz, donc des
+corrections de fréquence de l’ordre de la nanoseconde par seconde sans
+rééchantillonnage ; la plateforme i.MXRT avait déjà été identifiée
+pour ce type de récupération d’horloge audio à partir d’une référence
+externe\nbsp[cite:@carotGNSSbased2019]. La récupération de l’horloge
+média consiste précisément à asservir cette horloge audio au temps
+PTP. Une première boucle PI, celle de PTP, fournit une correction de
+fréquence \(a_n\), exprimée en nanosecondes par seconde. Une seconde
+boucle, proportionnelle-intégrale, compare chaque seconde le temps PTP
+\(t_{\mathrm{PTP}}\) à l’horloge audio locale \(t_{S}\) et ajuste
+la fréquence d’échantillonnage :
+
+\begin{equation}
+  \Delta_n = t_{\mathrm{PTP}} - t_{S}, \qquad
+  \hat{f}_{s,n} = f_s^{}\left(1 + a_n +
+  K_{P_{\Delta}}\Delta_n +
+  K_{I_{\Delta}}\sum_{t=0}^{n}\Delta\right).
+\end{equation}
+
+Ici, \(\Delta_n\) est l’écart en nanosecondes entre le temps PTP et
+l’horloge audio locale, et \(K_{P_{\Delta}}\), \(K_{I_{\Delta}}\) sont les gains
+proportionnel et intégral du second étage. La correction issue de PTP
+absorbe la dérive de l’horloge et l’intégrateur annule l’erreur
+résiduelle en régime permanent.
+
+La récupération de l’instant de restitution complète cet alignement en
+fréquence. Une fréquence d’échantillonnage commune garantit la parité
+de débit, pas la simultanéité de la lecture : deux modules peuvent
+produire le même échantillon avec un décalage constant s’ils ne
+démarrent pas sur la même référence. Le Teensy attend donc le
+verrouillage PTP avant d’initialiser son sous-système audio sur une
+seconde PTP choisie ; avec une taille de tampon adaptée, par exemple
+256 échantillons à 48 kHz, le nombre d’interruptions audio par seconde
+est entier. Chaque paquet audio porte en outre un instant de
+restitution, ce qui permet au client de sélectionner l’échantillon
+correspondant au temps PTP courant. En associant démarrage aligné,
+horloge média asservie et
+horodatage de restitution, tous les modules produisent le même indice
+d’échantillon au même instant, malgré la gigue du réseau.
+
+La méthode expérimentale vise à mesurer directement cette simultanéité.
+Un ordinateur hôte exécute la station audionumérique Reaper et le
+greffon /AnanasServer/ ; un commutateur Ethernet MikroTik
+CRS326-24G-2S+IN relie quatre modules Teensy clients et une autorité
+temporelle Teensy. Un analyseur logique numérique Digilent Analog
+Discovery 2 relève les quatre sorties I2S et déclenche l’acquisition
+sur un échantillon de pleine amplitude, émis une fois par seconde sous
+la forme d’un train d’impulsions à 1 Hz. Pendant une heure, soit
+3 600 mesures, l’instant du premier échantillon reçu sur chaque sortie
+est enregistré à chaque seconde par rapport au module de référence.
+L’asynchronicité de groupe, définie comme l’étendue entre le module le
+plus précoce et le module le plus tardif, reste contenue dans une
+enveloppe d’un peu plus de 200 ns sur toute la durée de l’essai, avec
+une moyenne d’environ 80 ns. Les histogrammes des écarts de restitution
+individuels pour trois des quatre modules, le quatrième servant de
+référence, sont présentés (voir cref:fig:synchro).
+
+#+name: fig:synchro
+#+caption: Histogrammes des écarts de restitution mesurés pendant une heure
+#+caption: pour trois des quatre modules Teensy reproduisant un train
+#+caption: d’impulsions à 1 Hz, le quatrième module servant de référence
+#+caption: temporelle. Chaque panneau correspond à un module client,
+#+caption: identifié par son adresse IP dans la légende.
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}[t]{.32\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{./images/gen/histo1.png}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.32\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{./images/gen/histo2.png}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.32\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{./images/gen/histo4.png}
+  \end{minipage}
+\end{figure}
+
+Ces valeurs représentent environ 1 % de la période d’échantillonnage
+et se situent bien en deçà de l’objectif d’une microseconde. À
+l’échelle acoustique, un écart de 200 ns correspond à une différence
+de propagation dans l’air inférieure à 70 µm. L’observation d’une
+asynchronicité bornée pendant une heure, sans dérive cumulative,
+confirme que les boucles de récupération d’horloge média et d’instant
+de restitution remplissent leur rôle
+ensemble\nbsp[cite:@rushtonAll2025; @rushtonAnanas2026a]. Ces résultats
+améliorent nettement la synchronisation des systèmes embarqués
+antérieurs, qui reposaient sur une boucle à retard et du
+rééchantillonnage\nbsp[cite:@rushtonMicrocontrollerbased2023].
 
 * Algorithmes de spatialisation distribués
 
+Le transport et la synchronisation établis, la WFS et l’HOA se prêtent
+à une même décomposition : chaque haut-parleur reçoit une combinaison
+calculée localement à partir de sa position et des signaux sources,
+sans que les modules aient besoin de connaître l’état des autres
+sorties. Les deux algorithmes sont écrits en Faust. La parallélisation
+s’opère entre modules, qui se partagent les haut-parleurs, et à
+l’intérieur de chaque module, où le graphe Faust décrit comme
+indépendantes les contributions des sources et des voies de
+sortie. Dans les deux cas, seules ces combinaisons locales sont
+parallélisées : la géométrie de l’ensemble, l’affectation des modules,
+la diffusion des sources et la référence temporelle restent
+coordonnées globalement.
+
+En WFS, le signal de commande d’un haut-parleur secondaire est la
+somme des contributions de chaque source virtuelle ou focalisée,
+retardées et filtrées selon la géométrie relative de la source et du
+haut-parleur\nbsp[cite:@berkhoutAcoustic1993; @ahrensAnalytic2012].
+Chaque module ne calcule que ses deux haut-parleurs : il reçoit les
+flux monophoniques en multicast et, par OSC, les coordonnées de ses
+haut-parleurs et des sources. Le programme Faust applique à chaque
+source le retard adapté — propagation pour les sources virtuelles,
+inversion temporelle pour les sources focalisées —, un préfiltre
+simulant l’atténuation et le filtrage du milieu, puis additionne les
+contributions. Le calcul est ainsi local à chaque module ; restent
+coordonnés le serveur, qui diffuse les sources, le greffon /AnanasWFS/,
+qui affecte les modules et transmet les coordonnées, et l’autorité
+temporelle, qui aligne les horloges.
+
+En HOA, les signaux ACN sont diffusés en multicast, tandis que le
+greffon /AnanasHOA/ calcule globalement la matrice de décodage
+\(\mathbf{D}\), inverse ou pseudo-inverse de la matrice des modes, à
+partir de la géométrie de l’ensemble\nbsp[cite:@zotterAmbisonics2019].
+Chaque ligne de \(\mathbf{D}\) donne les coefficients d’un
+haut-parleur et le signal de sortie \(s_i(t)\) est son produit
+scalaire avec le vecteur ACN \(\mathbf{b}(t)\). Chaque module ne
+reçoit que les deux lignes de ses haut-parleurs et exécute deux
+produits scalaires en Faust, sans dépendance envers les autres
+modules. Restent coordonnés le calcul de \(\mathbf{D}\), l’affectation
+des modules, l’encodage ACN en amont et la synchronisation. La
+démonstration HOA de cette thèse se limite au troisième ordre : seul
+le décodeur à 16 canaux et 16 haut-parleurs a été déployé ; les ordres
+supérieurs n’ont fait l’objet que de simulations de charge.
+
+Le système a été déployé en WFS à l’INSA Lyon, en HOA à
+l’Université Jean Monnet de Saint-Étienne et à Grame CNCM. À l’INSA,
+seize haut-parleurs Focal Alpha 50 Evo, espacés de 22,8 cm sur
+3,42 m de large, étaient pilotés par huit modules et le greffon
+/AnanasWFS/ ; les sources virtuelles atteignaient 10 m derrière le
+réseau et les sources focalisées 3 m devant, dans la limite de 1 024 Ko
+par module, avec un effet holophonique constaté à l’écoute. À
+Saint-Étienne, seize haut-parleurs formaient deux anneaux de huit sur
+environ 6 m de diamètre. À Grame, le dôme de 25 haut-parleurs, prévu
+pour le quatrième ordre, était limité à seize entrées, donc à huit
+modules et seize sorties ; sa géométrie irrégulière a imposé de réduire
+d’environ 6 dB le gain des canaux ACN pour éviter l’écrêtage. Ces
+déploiements attestent le fonctionnement du système, mais leur
+évaluation reste qualitative, sans mesure acoustique formalisée.
+
+Les mesures de charge (voir cref:tab:charge) montrent que le processeur
+n’est pas le principal facteur limitant. En WFS, un module traite
+jusqu’à 44 sources — maximum transportable par paquet — à 68,4 % de
+charge, mais la mémoire partagée entre lignes de retard réduit alors la
+distance maximale source–haut-parleur à 0,84 m, contre 5,41 m pour 16
+sources (27,5 %). C’est donc la mémoire du Teensy, non le calcul, qui
+borne l’emprise spatiale. En HOA, l’ordre 3 n’exige que 4,2 % du
+processeur, l’ordre 7 13,2 % et l’ordre 16 — le plus élevé ayant pu
+démarrer — 74,0 % ; l’ordre 17 ne démarre pas, probablement par
+dépassement de la mémoire du programme Faust.
+
+#+name: tab:charge
+#+caption: Charge processeur mesurée sur un module client et indicateur
+#+caption: de mémoire ou de complexité pour WFS et HOA. Seul l’ordre 3
+#+caption: HOA a été déployé.
+#+attr_latex: :float t :align lrrl
+| Algorithme | Configuration | Charge CPU | Mémoire ou complexité          |
+|------------+---------------+------------+---------------------------------|
+| WFS        | 4 sources     | 6,2 %      | distance max. 23,44 m           |
+| WFS        | 16 sources    | 27,5 %     | distance max. 5,41 m            |
+| WFS        | 44 sources    | 68,4 %     | distance max. 0,84 m            |
+| HOA        | ordre 3       | 4,2 %      | 32 coefficients par module      |
+| HOA        | ordre 7       | 13,2 %     | 128 coefficients par module     |
+| HOA        | ordre 16      | 74,0 %     | 578 coefficients par module     |
+
 * Contribution complémentaire : différentiabilité en Faust
 
+Au-delà de la spatialisation, la thèse développe une contribution
+méthodologique secondaire : un schéma général de différentiation
+automatique pour les programmes Faust. Ce travail a fait l’objet d’une
+communication\nbsp[cite:@rushtonFaust2025a] et prolonge des primitives
+différentielles en mode avant
+(/forward mode/)\nbsp[cite:@rushtonDifferentiable2024].
+
+La différentiation automatique (AD) calcule la valeur d’un programme et
+ses dérivées en appliquant la règle de composition à chaque opération
+élémentaire, sans approximation par différences finies ni dérivation
+symbolique explicite. Elle s’applique à l’optimisation mathématique en
+général, où elle fournit aux algorithmes fondés sur le gradient les
+dérivées — éventuellement d’ordre supérieur — de la fonction
+objectif\nbsp[cite:@griewankMathematical2003]. Elle est également
+centrale en apprentissage automatique, où l’entraînement des réseaux de
+neurones repose sur la rétropropagation de gradients ainsi
+obtenus\nbsp[cite:@baydinAutomatic2018]. En traitement audio, cette
+approche sous-tend enfin la programmation différentiable du traitement
+numérique du signal (Differentiable Digital Signal Processing,
+DDSP)\nbsp[cite:@hayesReview2024].
+
+Dans un langage de diagrammes de blocs comme Faust, un programme
+\(D\) est construit par composition de primitives. Le schéma proposé
+lui associe un programme transformé
+\(\Delta_N\llbracket D\rrbracket\) qui, pour chaque signal d’entrée
+\(s\), propage le signal dual \(\langle s,\nabla s\rangle\) réunissant
+sa valeur et ses \(N\) dérivées partielles. Les règles de
+transformation suivent les cinq opérateurs de composition — parallèle
+(\(,\)), séquentielle (\(:\)), de répartition (\(<:\)), de fusion
+(\(:>\)) et de récursion (\(\sim\)) — ainsi que les primitives
+identité, coupure et mémoire. Implémentées par filtrage de motifs
+(/pattern matching/), elles permettent de dériver récursivement
+un diagramme entier, et jusqu’à un ordre arbitraire, sans réécrire
+manuellement les blocs qui le composent.
+
+Cette transformation ouvre la DDSP à l’écosystème multiplateforme de
+Faust. Deux cas d’usage ont été implémentés : un neurone artificiel
+et un filtre récursif, dont les coefficients ou paramètres peuvent être
+ajustés par descente de gradient en temps réel. Le schéma reste toutefois
+limité par le mode avant, dont le coût croît avec le nombre de
+variables différentiées, et par le traitement échantillon par
+échantillon dans le domaine temporel. Certaines constructions
+échappent encore au filtrage de motifs : la primitive ~route~, les
+curseurs et boutons d’interface, ou les abstractions lambda non
+appliquées ; le recours aux primitives identité et coupure permet de
+réécrire les routages simples, tandis qu’une fonction enveloppe
+distingue explicitement variables d’entrée et signaux. L’approche,
+encore évaluée de manière informelle, ne constitue pas une
+bibliothèque d’apprentissage complète : elle esquisse plutôt une
+extension méthodologique du langage, dont l’intérêt pour
+l’optimisation des paramètres d’algorithmes spatiaux reste à explorer.
+
 * Discussion, limites et perspectives
+
+Les résultats établis permettent désormais de répondre directement aux
+trois questions de recherche. À la QR1, la thèse apporte une réponse
+affirmative : un réseau de microcontrôleurs bon marché, réuni par un
+commutateur Ethernet standard et complété par un serveur audio intégré
+à une DAW, peut former un système de spatialisation extensible. La
+répartition du traitement par paires de haut-parleurs, la diffusion
+multicast des flux et le contrôle par OSC permettent d’ajouter des
+sorties sans modifier le serveur ni accroître proportionnellement la
+charge réseau ; les déploiements WFS et HOA montrent que cette
+architecture n’est pas seulement théorique. La réponse à la QR2 est
+également positive, à condition de distinguer le temps du réseau et
+celui de la conversion audio : l’horodatage matériel PTP, les boucles
+de récupération de l’horloge média et de l’instant de restitution
+maintiennent les modules synchronisés à l’échelle de la centaine de
+nanosecondes, très en deçà de l’objectif d’une microseconde. Enfin, la
+QR3 reçoit une réponse partielle. La
+parallélisation s’applique aux algorithmes dont chaque sortie se
+calcule localement à partir des signaux sources et de paramètres
+globaux ; la WFS et le décodage HOA satisfont cette condition, et la
+différentiabilité en Faust montre que le même langage peut porter
+d’autres formes d’optimisation numérique. En revanche, l’exploration
+systématique de nouveaux usages du réseau distribué reste largement
+ouverte.
+
+Ces réponses demeurent en effet assorties de limites explicites. La
+démonstration HOA s’arrête au troisième ordre : les ordres supérieurs
+n’ont été testés que sous forme de simulations de charge, et ni le
+décodeur ni l’interface de contrôle ne sont généralisés à un ordre ou
+à une disposition quelconque de haut-parleurs. Le format à seize
+échantillons par paquet plafonne le nombre de canaux transportables ;
+si l’ordre cinq (36 canaux) pourrait encore tenir, l’ordre sept
+(64 canaux) nécessiterait d’expérimenter des paquets à huit
+échantillons, soit 166 µs de signal, ce qui rendrait la détermination
+de l’instant de restitution plus sensible à la gigue et doublerait la
+mémoire de tampon des modules. Enfin, les déploiements n’ont pas été
+complétés par une évaluation ergonomique ou participative :
+l’accessibilité est améliorée par le coût et la modularité, non
+définitivement résolue, car l’installation et la configuration d’une
+DAW, des greffons et des modules restent exigeantes.
+
+Les prolongements prioritaires découlent de ces limites. Pour la HOA,
+il faudrait généraliser l’interface et le décodeur à des ordres et des
+géométries de haut-parleurs variables, voire permettre l’encodage ACN
+de sources arbitraires, puis vérifier expérimentalement la stabilité
+de paquets plus courts. Pour la WFS, l’ajout des sources planes, le
+passage des réseaux linéaires de haut-parleurs à des géométries non
+linéaires, circulaires ou carrées, et l’interpolation entre sources
+virtuelles et focalisées sont les extensions les plus directes ;
+l’extension de la mémoire des modules, par exemple par adjonction de
+mémoire vive externe, élargirait en outre le champ couvert. Enfin, le
+système gagnerait à être confronté à de nouvelles applications —
+convolution acoustique par réponses impulsionnelles, réseaux à forte
+densité de haut-parleurs — et à des évaluations acoustiques et
+ergonomiques rigoureuses. C’est à ce prix que la plateforme pourra
+passer d’une démonstration convaincante à un outil durable pour la
+recherche et la création spatiales.
 
 #+print_bibliography: :title Références
 

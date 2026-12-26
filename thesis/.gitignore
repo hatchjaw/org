@@ -2,3 +2,4 @@
 images/gen
 faustlexer.py
 .latexminted_config
+*.sty
