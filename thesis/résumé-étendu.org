@@ -60,25 +60,32 @@ sonore.
 Define some colours and some node and line styles.
 
 #+begin_src latex
-\definecolor{ctrlColour}{HTML}{479955}
-\definecolor{audioColour}{HTML}{4077D6}
-\definecolor{usbColour}{HTML}{D63E3E}
+\definecolor{ctrlColour}{HTML}{2FA084}
+\definecolor{audioColour}{HTML}{3B86D6}
+\definecolor{usbColour}{HTML}{D9584E}
+\definecolor{bufferColour}{HTML}{D08E35}
 
 \pgfdeclarelayer{background}
 \pgfdeclarelayer{foreground}
 \pgfsetlayers{background,main,foreground}
 
 \tikzset{
-  device/.style={draw, fill=black!10, rounded corners=1mm, inner xsep=1.5mm, align=center},
-  ctrl/.style={densely dotted, ctrlColour, line width=.2mm},
+  figBlock/.style={draw=black!40, line width=.4pt, rounded corners=.8mm,
+                   fill=white, align=center, font=\scriptsize,
+                   inner sep=1.1mm},
+  figBoldBlock/.style={figBlock, font=\scriptsize\bfseries},
+  figGroup/.style={draw=black!25, line width=.4pt, rounded corners=1.5mm,
+                   inner sep=0pt},
+  figTitle/.style={font=\scriptsize\bfseries},
+  ctrl/.style={densely dotted, ctrlColour, line width=.4pt},
   ctrlArrow/.style={ctrl, -{Triangle[open]}},
-  acn/.style={-{Stealth}, audioColour, densely dashdotted},
-  audio/.style={-{Stealth}, audioColour},
-  ptp/.style={{Triangle}-{Triangle}},
-  usb/.style={{Triangle[open]}-{Triangle[open]}, usbColour},
-  legend/.style={font=\tiny\itshape},
-  module/.style={device, fill=ctrlColour!35, font={\scriptsize}, transform shape},
-  authority/.style={device, fill=usbColour!35}
+  acn/.style={-{Stealth}, audioColour, densely dashdotted, line width=.4pt},
+  audio/.style={-{Stealth}, audioColour, line width=.4pt},
+  ptp/.style={{Triangle}-{Triangle}, line width=.4pt},
+  usb/.style={{Triangle[open]}-{Triangle[open]}, usbColour, line width=.4pt},
+  legend/.style={font=\scriptsize},
+  module/.style={figBlock, fill=ctrlColour!15, font=\scriptsize\bfseries},
+  authority/.style={figBlock, fill=usbColour!14, font=\scriptsize\bfseries}
 }
 #+end_src
 
@@ -88,9 +95,9 @@ Define some colours and some node and line styles.
 \tikzset{
   systemOverview/.pic={
     \node (auth) [authority] at (0, 0) {Autorité\\temporelle};
-    \node (switch) [device, above=5mm of auth, inner xsep=5mm]
+    \node (switch) [figBoldBlock, above=5mm of auth, inner xsep=5mm]
           {Commutateur};
-    \node (server) [device, below=5mm of auth, inner xsep=10mm]
+    \node (server) [figBoldBlock, below=5mm of auth, inner xsep=10mm]
           {Serveur};
     \node (module0) [module, above=8mm of switch, xshift=-10mm] {T41};
     \node (moduleN) [module, above=8mm of switch, xshift=10mm] {T41};
@@ -116,12 +123,12 @@ Define some colours and some node and line styles.
     ([xshift=4mm]server.north);
 
     % Audio from server to switch
-    \draw [audio] ([xshift=-12.5mm]server.north) --
-    ([xshift=-12.5mm]switch.south);
+    \draw [audio] ([xshift=-10mm]server.north) --
+    ([xshift=-10mm]switch.south);
 
     % Ctrl from server to switch
-    \draw [ctrlArrow] ([xshift=12.5mm]server.north) --
-    ([xshift=12.5mm]switch.south);
+    \draw [ctrlArrow] ([xshift=10mm]server.north) --
+    ([xshift=10mm]switch.south);
 
     % Audio from switch to modules
     \draw [audio] (switch.north -| module0.south) -- (module0.south);
@@ -131,11 +138,13 @@ Define some colours and some node and line styles.
     \draw [ctrlArrow] (switch.north -| m0ctrl) -- (m0ctrl);
     \draw [ctrlArrow] (switch.north -| mNctrl) -- (mNctrl);
 
-    \matrix [draw, ampersand replacement=\&] at (3.75, 0) {
+    \matrix [figGroup, fill=white, inner sep=1.5mm, row sep=1pt,
+             column sep=2mm, anchor=west, ampersand replacement=\&]
+            at ([xshift=10mm]auth.east) {
     \draw [ctrlArrow] (0,0) -- (.5,0); \& \node [legend] {Données de contrôle (UDP)}; \\
     \draw [audio] (0,0) -- (.5,0); \& \node [legend] {Audio (UDP)}; \\
-    \draw [-{Triangle[open]}, usbColour] (0,0) -- (.5,0); \& \node [legend] {Audio USB}; \\
-    \draw [-{Triangle}] (0,0) -- (.5,0); \& \node [legend] {PTP}; \\
+    \draw [-{Triangle[open]}, usbColour, line width=.4pt] (0,0) -- (.5,0); \& \node [legend] {Audio USB}; \\
+    \draw [-{Triangle}, line width=.4pt] (0,0) -- (.5,0); \& \node [legend] {PTP}; \\
   };
   }
 }
@@ -145,65 +154,72 @@ Define some colours and some node and line styles.
 
 #+begin_src latex
 \tikzset{
-  rounded/.style={draw, rounded corners=1mm},
   server/.pic={
     % Place procloop at origin
-    \node (procloop) [draw, align=center, fill=white] at (0,0)
-          {Boucle de\\traitement};
-    \node (write) [draw, above right=5mm and 3cm of procloop, fill=green!20]
-          {Écriture};
-    \node (notify) [draw, below=3mm of write, fill=white] {Notification};
+    \node (procloop) [figBlock] at (0,0) {Boucle de\\traitement};
+    \node (write) [figBlock, fill=ctrlColour!15,
+                   above right=5mm and 2cm of procloop] {Écriture};
+    \node (notify) [figBlock, below=3mm of write] {Notification};
     \begin{pgfonlayer}{foreground}
-      \node (convert) [draw, below=8mm of notify, fill=white] {Conversion};
+      \node (convert) [figBlock, below=8mm of notify] {Conversion};
     \end{pgfonlayer}
     \node (pad1) [inner sep=0pt] at ([yshift=.3cm] convert.north) {};
-    \node (read) [draw, fit=(convert)(pad1), fill=blue!20] {};
-    \node [anchor=north, inner sep=1mm] at (read.north) {Lecture};
-    \node (packet) [draw, above right=0cm and 3.2cm of notify, fill=white] {Paquet};
+    \node (read) [figBlock, fit=(convert)(pad1), fill=audioColour!15] {};
+    \node [anchor=north, inner sep=1mm, font=\scriptsize]
+          at (read.north) {Lecture};
+    \node (packet) [figBlock, above right=0cm and 2.25cm of notify] {Paquet};
     \begin{pgfonlayer}{foreground}
-      \node (write2) [draw, below=8mm of packet, fill=red!20] {Écriture};
+      \node (write2) [figBlock, fill=ctrlColour!15,
+                      below=8mm of packet] {Écriture};
     \end{pgfonlayer}
-    \node (pad2) [inner sep=0mm] at ([yshift=.3cm] write2.north) {};
-    \node (socket) [draw, fit=(write2)(pad2), inner xsep=7mm, fill=white] {};
-    \node [anchor=north, inner sep=1mm] at (socket.north)
-          {\footnotesize{Socket multicast}};
+    \node (pad2) [inner sep=0pt] at ([yshift=.3cm] write2.north) {};
+    \node (socket) [figBlock, fit=(write2)(pad2), inner xsep=7mm] {};
+    \node [anchor=north, inner sep=1mm, font=\scriptsize]
+          at (socket.north) {Socket multicast};
 
     % Fit processor around procloop
     \begin{pgfonlayer}{background}
-      \node (processor) [rounded, fit=(procloop), inner xsep=5mm, inner ysep=12mm, fill=green!20] {};
-      \node [anchor=north, inner sep=1mm] at (processor.north)
+      \node (processor) [figGroup, fit=(procloop), inner xsep=5mm,
+                         inner ysep=12mm, fill=ctrlColour!8] {};
+      \node [anchor=north, inner sep=1mm, figTitle] at (processor.north)
             {Processeur audio};
-      \node (fifo) [rounded, fit=(write)(notify)(read), inner xsep=5mm, inner ysep=5mm, fill=orange!20]
-            {};
-      \node [anchor=north, inner sep=1mm] at (fifo.north) {Tampon FIFO};
-      \node (sender) [rounded, fit=(packet)(socket), inner ysep=8mm, fill=blue!20] {};
-      \node [anchor=north, inner sep=1mm] at (sender.north)
+      \node (fifo) [figGroup, fit=(write)(notify)(read), inner xsep=5mm,
+                    inner ysep=5mm, fill=bufferColour!10] {};
+      \node [anchor=north, inner sep=1mm, figTitle] at (fifo.north)
+            {Tampon FIFO};
+      \node (sender) [figGroup, fit=(packet)(socket), inner xsep=2mm,
+                      inner ysep=8mm, fill=audioColour!8] {};
+      \node [anchor=north, inner sep=1mm, figTitle] at (sender.north)
             {Tâche d’émission};
     \end{pgfonlayer}
 
     % Outer fit
-    \node (server) [fit=(processor)(fifo)(sender), draw, inner sep=5mm]
-          {};
-    \node [anchor=north west, inner sep=1mm] at (server.north west)
-          {Serveur audio};
-    \node (sources) [anchor=east, align=center] at ([xshift=-10mm]processor.west)
+    \node (server) [figGroup, fit=(processor)(fifo)(sender),
+                    inner sep=5mm] {};
+    \node [anchor=north west, inner sep=1mm, figTitle]
+          at (server.north west) {Serveur audio};
+    \node (sources) [anchor=east, align=center, font=\scriptsize]
+          at ([xshift=-10mm]processor.west)
           {Sources WFS\\ou\\audio encodé en ACN};
-    \node (udp) [anchor=west, align=center]
+    \node (udp) [anchor=west, align=center, font=\scriptsize]
           at ($(server.east |- write2.east) + (5mm,0)$)
           {Paquet UDP vers\\le groupe multicast};
 
-    \draw [-{Triangle}] (sources.east) -- (processor.west);
-    \draw [-{Triangle}] (procloop.east) -| (2.2, 0) |- (write.west);
-    \draw [-{Triangle}] (write.south) -- (notify.north);
-    \draw [-{Triangle}] (notify.south) -- (read.north);
-    \draw [-{Triangle}] (read.east) -| (7.1, 0) |- (packet.west);
-    \draw [-{Triangle}] (packet.south) -- (socket.north);
-    \draw [-{Triangle}] (write2.east) -- (udp.west);
+    \draw [-{Triangle}, line width=.4pt] (sources.east) -- (processor.west);
+    \draw [-{Triangle}, line width=.4pt]
+          (procloop.east) -| (1.5, 0) |- (write.west);
+    \draw [-{Triangle}, line width=.4pt] (write.south) -- (notify.north);
+    \draw [-{Triangle}, line width=.4pt] (notify.south) -- (read.north);
+    \draw [-{Triangle}, line width=.4pt]
+          (read.east) -| (5, 0) |- (packet.west);
+    \draw [-{Triangle}, line width=.4pt] (packet.south) -- (socket.north);
+    \draw [-{Triangle}, line width=.4pt] (write2.east) -- (udp.west);
 
-    \coordinate (awaitEnd) at ([yshift=13.35mm]fifo.east);
-    \draw [-{Stealth}] (awaitEnd -| sender.west) --
-    (awaitEnd) node [midway, above=0mm] {\scriptsize{Attente}};
-    \draw [-{Stealth}, dashed] (awaitEnd) -- (notify.east);
+    \coordinate (awaitY) at ([yshift=2mm]packet.north);
+    \coordinate (awaitEnd) at (awaitY -| fifo.east);
+    \draw [-{Stealth}, line width=.4pt] (awaitEnd -| sender.west) --
+    (awaitEnd) node [midway, above=0mm, font=\tiny] {Attente};
+    \draw [-{Stealth}, dashed, line width=.4pt] (awaitEnd) -- (notify.east);
   }
 }
 #+end_src
@@ -212,34 +228,31 @@ Define some colours and some node and line styles.
 
 #+begin_src latex
 \tikzset{
-  syncBlock/.style={draw, rounded corners=.6mm, fill=white, align=center,
-                    font=\scriptsize, inner sep=1.1mm},
-  syncStage/.style={draw=black!25, rounded corners=1.5mm, inner sep=0pt},
   syncLoop/.pic={
     % Étage 1 : temps réseau
-    \node (auth) [syncBlock] at (-2.55, 0) {Autorité\\PTP};
-    \node (exchange) [syncBlock] at (0, 0)
+    \node (auth) [figBlock] at (-2.55, 0) {Autorité\\PTP};
+    \node (exchange) [figBlock] at (0, 0)
           {Échange PTP\\$t_1,\ldots,t_4$};
-    \node (estim) [syncBlock] at (3.0, 0)
+    \node (estim) [figBlock] at (3.0, 0)
           {Estimation\\$\theta,\delta,\alpha$};
-    \node (pi1) [syncBlock] at (5.7, 0) {PI PTP\\$K_P,K_I$};
-    \node (eth) [syncBlock] at (0, -1.2) {Horloge\\Ethernet};
+    \node (pi1) [figBlock] at (5.7, 0) {PI PTP\\$K_P,K_I$};
+    \node (eth) [figBlock] at (0, -1.2) {Horloge\\Ethernet};
 
     % Étage 2 : horloge audio
     \node (sub) [circle, draw, inner sep=0pt, minimum size=4.5mm,
                  font=\scriptsize] at (0, -3.55) {$-$};
-    \node (pi2) [syncBlock] at (3.2, -3.55)
+    \node (pi2) [figBlock] at (3.2, -3.55)
           {PI audio\\$K_{P_\Delta},K_{I_\Delta}$};
     \node (sum) [circle, draw, inner sep=0pt, minimum size=4.5mm,
                  font=\scriptsize] at (7.2, -3.55) {$+$};
-    \node (pll) [syncBlock] at (9.15, -3.55) {PLL4 / SAI1};
+    \node (pll) [figBlock] at (9.15, -3.55) {PLL4 / SAI1};
 
     % Points de routage
-    \node[inner sep=0pt] (anTurn) at (7.2, 0) {};
-    \node[inner sep=0pt] (anFeed) at (7.2, -1.2) {};
-    \node[inner sep=0pt] (outCorner) at (11.05, -3.55) {};
-    \node[inner sep=0pt] (loopCorner) at (11.05, -4.55) {};
-    \node[inner sep=0pt] (loopReturn) at (0, -4.55) {};
+    \node[inner sep=0pt] (anTurn) at (sum |- pi1) {};
+    \node[inner sep=0pt] (anFeed) at (sum |- eth) {};
+    \node[inner sep=0pt] (outCorner) at ([xshift=10mm]pll.east) {};
+    \node[inner sep=0pt] (loopCorner) at ([yshift=-10mm]outCorner) {};
+    \node[inner sep=0pt] (loopReturn) at (sub.south |- loopCorner) {};
 
     % Encadrés des deux étages
     \begin{pgfonlayer}{background}
@@ -248,18 +261,16 @@ Define some colours and some node and line styles.
       \node (s2content) [fit=(sub)(pi2)(sum)(pll)(outCorner)(loopCorner)(loopReturn),
                          inner sep=3mm] {};
     \end{pgfonlayer}
-    \node (s1title) [anchor=south west, inner sep=1pt,
-                     font=\scriptsize\bfseries]
+    \node (s1title) [anchor=south west, inner sep=1pt, figTitle]
           at ([yshift=1mm]s1content.north west)
           {Étage 1 — temps réseau (PTP)};
-    \node (s2title) [anchor=south west, inner sep=1pt,
-                     font=\scriptsize\bfseries]
+    \node (s2title) [anchor=south west, inner sep=1pt, figTitle]
           at ([xshift=10mm, yshift=1mm]s2content.north west)
           {Étage 2 — horloge audio};
     \begin{pgfonlayer}{background}
-      \node [syncStage, fill=black!3, fit=(s1content)(s1title),
+      \node [figGroup, fill=black!3, fit=(s1content)(s1title),
              inner sep=1mm] {};
-      \node [syncStage, fill=audioColour!8, fit=(s2content)(s2title),
+      \node [figGroup, fill=audioColour!8, fit=(s2content)(s2title),
              inner sep=1mm] {};
     \end{pgfonlayer}
 
@@ -269,7 +280,7 @@ Define some colours and some node and line styles.
     \draw [-{Triangle}] (estim.east) -- (pi1.west);
     \draw [-{Triangle}] (eth.north) -- (exchange.south)
           node [right=1pt, pos=.45, font=\scriptsize] {$t_2,t_3$};
-    \draw (pi1.east) -- node [above, font=\scriptsize] {$a_n$}
+    \draw (pi1.east) -- node [above, font=\scriptsize] {\(a_{n}\)}
           (anTurn) -- (anFeed);
     \fill (anFeed) circle (0.7pt);
     \draw [-{Triangle}] (anFeed) -- (eth.east);
@@ -282,9 +293,9 @@ Define some colours and some node and line styles.
           node [above, midway, font=\scriptsize] {$\Delta_n$};
     \draw [-{Triangle}] (pi2.east) -- (sum.west);
     \draw [-{Triangle}] (sum.east) -- (pll.west);
-    \draw [-{Triangle}] (pll.east) -- (outCorner)
-          node [above, midway, font=\scriptsize] {$\hat{f}_{s,n}$};
-    \draw [-{Triangle}] (outCorner) -- (loopCorner) -- (loopReturn) -- (sub.south);
+    \draw [-{Triangle}] (pll.east) --
+          node [above, midway, font=\scriptsize] {$\hat{f}_{s,n}$}
+          (outCorner) -- (loopCorner) -- (loopReturn) -- (sub.south);
     \node [below=1pt, font=\scriptsize] at (5.5, -4.55) {$t_S$};
   }
 }
@@ -531,7 +542,7 @@ sous la limite de 1500 octets d’une trame Ethernet.
 \begin{figure}[htbp]
   \centering
   \begin{tikzpicture}
-    \pic[scale=0.66, transform shape]{server};
+    \pic{server};
   \end{tikzpicture}
 \end{figure}
 
